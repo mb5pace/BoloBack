@@ -111,3 +111,5 @@ Public demo feedback can appear in the dashboard. Use fictional details only. Th
 2. Open the merchant widget directly in Chrome. Allow localhost microphone access and run **Check microphone**. Record the exact result. An open audio input confirms capture access. Recognition requires a separate test.
 3. Start recognition and note whether it reaches **Listening**, shows text, or reports an error. If the direct widget works and the merchant iframe fails, check the iframe's microphone delegation and host permissions policy.
 4. In review, tap the mic for each spoken turn. Say “edit summary”, dictate the replacement in a new turn, then return to review and say “confirm feedback”. Record the receipt ID and check the dashboard for the confirmed text and voice metadata. Check playback by listening to a reply.
+
+For merchant-filtered cloud dashboards, the 500-record window applies to the selected merchant. Category, sentiment and text filters run within that window. The local dashboard uses the full SQLite history for analytics.

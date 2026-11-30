@@ -53,3 +53,7 @@ Added a Node.js function and a Turso adapter for a separate public demo database
 ## Phase 04 local verification follow-up
 
 Docker and the eight regression tests passed on the Vercel-ready baseline. Local development remains the active phase. Physical speech is still an acceptance gate. The audio probe opens and releases an input stream, while the recognition status reports whether the service started and whether audio capture began. A timeout alone does not assign a cause.
+
+## Final codebase audit
+
+Docker startup and all eight automated tests passed. Public Vercel health and typed feedback persistence across requests passed for both merchants on the existing deployment. The audit fixes merchant filtering before the cloud analytics cap and error handling for non-JSON service responses. Physical desktop Chrome speech and persistence across a Vercel redeploy remain unverified. See docs/reports/FINAL_CODEBASE_AUDIT.md.

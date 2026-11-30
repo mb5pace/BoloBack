@@ -137,7 +137,9 @@ export function createApp(databasePath, cloudDatabase) {
   `);
   const feedbackByRequest = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE request_id = ?');
   const feedbackRecent = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE merchant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 50');
-  const feedbackAll = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback ORDER BY created_at DESC, rowid DESC' + (cloudDatabase ? ' LIMIT 500' : ''));
+  const dashboardOrder = ' ORDER BY created_at DESC, rowid DESC' + (cloudDatabase ? ' LIMIT 500' : '');
+  const feedbackAll = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback' + dashboardOrder);
+  const feedbackForMerchant = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE merchant_id = ?' + dashboardOrder);
   const feedbackRecord = ({ merchantId, metadata, ...row }, structured = false) => {
     if (metadata) return { ...row, merchantId, ...JSON.parse(metadata) };
     if (!structured) return row;
@@ -178,8 +180,8 @@ export function createApp(databasePath, cloudDatabase) {
         const analytics = { total: 0, sentiments: {}, inputs: {}, languages: {}, categories: {}, complaints: {} };
         const records = [];
         const increment = (group, key) => { group[key] = (group[key] || 0) + 1; };
-        for (const row of await feedbackAll.all()) {
-          if (merchantFilter && row.merchantId !== merchantFilter) continue;
+        const rows = merchantFilter ? await feedbackForMerchant.all(merchantFilter) : await feedbackAll.all();
+        for (const row of rows) {
           const record = feedbackRecord(row, true);
           if ((category && !record.categories.includes(category)) || (sentiment && record.sentiment !== sentiment)) continue;
           if (query && ![record.summary, record.detail, record.originalTranscript, record.sessionId, record.id]

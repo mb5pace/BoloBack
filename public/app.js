@@ -27,8 +27,8 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value / 100);
 async function request(path, options) {
   const response = await fetch(path, options);
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || 'BoloBack could not reach the service.');
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body === null) throw new Error(body?.error || 'BoloBack could not reach the service.');
   return body;
 }
 const heading = (label, title, description) => `
