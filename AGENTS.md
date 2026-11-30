@@ -51,3 +51,11 @@ Every phase report must include:
 Distinguish implemented, tested, manually unverified, and planned functionality. Exclude secrets, credentials, and sensitive information.
 
 Post a standalone, approximately 300–600 word conversation summary under the exact heading **PHASE COMPLETION REPORT — SHARE WITH PRODUCT REVIEWER**. Include the current application launch command and URL. Stop at the phase boundary unless explicitly instructed to continue.
+
+## Editable submission and presentation sources
+
+Maintain presentation decks, posters, reports, pitches, scripts, and supporting documents in editable, Git-friendly formats. Use HTML and CSS for designed decks and posters, Markdown for research, notes, scripts and documentation, and SVG or Mermaid for diagrams. Use JavaScript only where preview, navigation or export requires it.
+
+The HTML deck is authoritative for slide copy and layout. Supporting Markdown carries evidence, speaker notes and scripts. Avoid duplicating slide copy. Reference existing assets from their original paths. Keep presentation dependencies out of the application runtime and preserve meaningful Git diffs and local checkpoints.
+
+Export final PDF, PPTX, DOCX or image files only after content approval or explicit instruction. Keep revisions in source and avoid repeated binary exports.
