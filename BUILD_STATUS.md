@@ -65,3 +65,7 @@ Completed for source delivery. The 15-slide offline HTML deck, evidence notes, 2
 ## Final product evolution
 
 Published a893c68 on main and verified the updated Vercel production site. Nine tests passed locally and in Docker. The hosted Feedback Inbox now returns only a separate synthetic fixture. Context-aware customer submissions remain private on the hosted service. Production iframe click confirmation and receipt delivery passed. Physical voice, QR camera scanning, keyboard-only completion and external social crawlers need manual acceptance. See docs/reports/FINAL_PRODUCT_EVOLUTION_REPORT.md for routes, screenshot inventory and evidence.
+
+## Final Docker and submission release
+
+Implementation 7bca2f3 passed clean checkout, no-cache Docker build, original-volume verification, restart/rebuild persistence, independent QR decoding and iframe keyboard confirmation. Nine automated tests passed on host and in both Docker environments. Hosted privacy, retry and live asset checks passed. Approved pitch exports are included. The qualifying YouTube demo is the remaining mandatory blocker. See docs/reports/FINAL_SUBMISSION_AUDIT.md.
