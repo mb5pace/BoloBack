@@ -31,45 +31,77 @@ const categoryOptions = ['Product quality', 'Delivery', 'Packaging', 'Service', 
 const sentiments = ['positive', 'negative', 'mixed', 'neutral', 'unknown'];
 
 export function renderPlayground(main, heading) {
-  main.innerHTML = heading('DEVELOPER PLAYGROUND', 'Embed <em>voice feedback.</em>', 'Choose a merchant and try the same feedback widget your customers will use.') + `
+  main.classList.add('playground-page');
+  main.innerHTML = heading('INTEGRATIONS', 'Voice feedback, <em>where it belongs.</em>', 'Configure the widget, try it in a merchant page, and copy the iframe when you’re ready.') + `
     <div class="playground-grid">
-      <section class="panel integration">
-        <h2>Embed code</h2>
+      <div class="integration-column">
+      <form class="panel integration" id="embed-config">
+        <h2>Widget configuration</h2>
         <label>Merchant <select id="embed-merchant">${merchantOptions}</select></label>
+        <label>Business display name <input id="embed-name" maxlength="80"></label>
+        <div class="integration-fields">
+          <label>Brand accent <input id="embed-accent" type="color"></label>
+          <label>Default language <select id="embed-language">${Object.entries(languages).map(([id, language]) => '<option value="' + id + '">' + language.label + '</option>').join('')}</select></label>
+        </div>
+        <label>Invitation <input id="embed-invitation" maxlength="240"></label>
         <label>Session or order reference <input id="embed-session" maxlength="120" placeholder="Optional"></label>
+        <button class="secondary apply-config" type="submit">Apply to preview</button>
+        <p id="preview-status" role="status"></p>
+      </form>
+      <section class="panel integration code-panel">
+        <div class="section-head"><h2>Embed code</h2><button class="secondary" id="copy" type="button">Copy embed code</button></div>
         <pre><code id="snippet"></code></pre>
-        <button class="secondary" id="copy" type="button">Copy embed code</button>
         <p id="copy-status" role="status"></p>
+        <p>Serve the host on HTTPS or localhost. Delegate microphone access with <code>allow="microphone"</code> and in the host permissions policy if it sets one.</p>
       </section>
       <section class="panel integration">
         <h2>Submission event</h2><p>Submit feedback in the preview to inspect the event.</p>
         <pre id="event-output" aria-live="polite">Waiting for feedback…</pre>
       </section>
-    </div>
+      </div>
     <section class="panel widget-preview">
-      <div class="section-head"><h2>Feedback widget preview</h2><a id="direct-widget" target="_blank" rel="noopener">Open widget directly</a></div>
+      <div class="section-head"><h2>Merchant preview</h2><a id="direct-widget" target="_blank" rel="noopener">Open widget directly</a></div>
+      <div class="merchant-preview-band"><strong id="preview-name"></strong><span>Customer care</span></div>
       <iframe title="BoloBack feedback preview" allow="microphone" id="preview"></iframe>
-    </section>`;
+    </section>
+    </div>`;
   const get = id => document.getElementById(id);
   const frame = get('preview');
   let widget;
   let snippet;
+  function defaults() {
+    const config = merchants[get('embed-merchant').value];
+    get('embed-name').value = config.name;
+    get('embed-accent').value = config.accent;
+    get('embed-language').value = config.language;
+    get('embed-invitation').value = config.invitation;
+  }
   function update() {
     widget = new URL('/widget', location.origin);
     const id = get('embed-merchant').value;
     const config = merchants[id];
-    widget.search = new URLSearchParams({ merchant: id, name: config.name, accent: config.accent,
-      language: config.language, invitation: config.invitation, session: get('embed-session').value,
+    widget.search = new URLSearchParams({ merchant: id, name: get('embed-name').value.trim() || config.name, accent: get('embed-accent').value,
+      language: get('embed-language').value, invitation: get('embed-invitation').value.trim() || config.invitation, session: get('embed-session').value.trim(),
       parentOrigin: location.origin }).toString();
     snippet = '<iframe\n  title="BoloBack feedback"\n  src="' + widget.href.replaceAll('&', '&amp;') +
       '"\n  allow="microphone"\n  width="100%"\n  height="900"\n></iframe>';
     get('snippet').textContent = snippet;
+    get('preview-name').textContent = widget.searchParams.get('name');
+    get('preview-name').closest('.merchant-preview-band').style.setProperty('--preview-accent', widget.searchParams.get('accent'));
     get('direct-widget').href = widget.href;
     get('event-output').textContent = 'Waiting for feedback…';
     frame.src = widget.href;
   }
-  get('embed-merchant').addEventListener('change', update);
-  get('embed-session').addEventListener('change', update);
+  get('embed-merchant').addEventListener('change', () => {
+    defaults();
+    update();
+    get('preview-status').textContent = 'Merchant preview updated.';
+  });
+  get('embed-config').addEventListener('submit', event => {
+    event.preventDefault();
+    update();
+    get('preview-status').textContent = 'Configuration applied.';
+  });
   window.addEventListener('message', event => {
     if (event.origin !== widget.origin || event.source !== frame.contentWindow ||
         event.data?.type !== 'boloback:feedback-submitted' || event.data.merchantId !== widget.searchParams.get('merchant')) return;
@@ -78,11 +110,13 @@ export function renderPlayground(main, heading) {
   get('copy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(snippet);
+      get('copy').textContent = 'Copied';
       get('copy-status').textContent = 'Embed code copied.';
     } catch {
       get('copy-status').textContent = 'Clipboard unavailable. Select and copy the code above.';
     }
   });
+  defaults();
   update();
 }
 
@@ -97,7 +131,9 @@ function block(label, value) {
 }
 
 export function renderDashboard(main, heading, request) {
-  main.innerHTML = heading('BUSINESS DASHBOARD', 'Customer <em>feedback.</em>', 'Review confirmed feedback and see which themes customers mention.') + `
+  main.classList.add('business-page');
+  main.innerHTML = heading('BUSINESS DASHBOARD · LOCAL DEMO', 'Listen across <em>merchants.</em>', 'Review confirmed customer feedback and the themes it surfaces.') + `
+    <nav aria-label="Dashboard sections" class="dashboard-nav"><a href="#feedback-metrics">Overview</a><a href="#feedback-inbox">Feedback inbox</a><a href="/orders">Café demo metrics</a></nav>
     <section class="panel integration">
       <form id="feedback-filters" class="feedback-filters">
         <label>Search <input type="search" name="q" maxlength="200" placeholder="Text, record ID or reference"></label>
@@ -110,11 +146,10 @@ export function renderDashboard(main, heading, request) {
     </section>
     <section class="metrics feedback-metrics" id="feedback-metrics" aria-label="Filtered counts"></section>
     <section class="panel integration feedback-records" id="feedback-breakdown" aria-label="Feedback breakdown" hidden></section>
-    <section class="panel integration feedback-records">
+    <section class="panel integration feedback-records" id="feedback-inbox">
       <div class="section-head"><div><h2>Recent feedback</h2><p>Latest 50 matching submissions</p></div></div>
       <div id="feedback-results"></div>
-    </section>
-    <p class="cart-note"><a href="/orders">Open café order metrics</a></p>`;
+    </section>`;
 
   const get = id => document.getElementById(id);
   const form = get('feedback-filters');
@@ -125,10 +160,31 @@ export function renderDashboard(main, heading, request) {
   const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
   const format = (values, names = {}) => Object.entries(values).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([label, count]) => (names[label]?.label || label) + ' (' + count + ')').join(' · ') || 'No matching data';
+  function distribution(title, values, total) {
+    const group = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    group.append(heading);
+    const entries = Object.entries(values).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) group.append(block('No matching data', ''));
+    for (const [label, count] of entries) {
+      const row = block(label, String(count));
+      row.className = 'chart-row';
+      const bar = document.createElement('meter');
+      bar.min = 0;
+      bar.max = total;
+      bar.value = count;
+      bar.setAttribute('aria-label', label + ' (' + count + ' of ' + total + ')');
+      group.append(row, bar);
+    }
+    return group;
+  }
 
   async function load() {
     const refresh = form.querySelector('button');
+    if (refresh.disabled) return;
     refresh.disabled = true;
+    get('feedback-results').setAttribute('aria-busy', 'true');
     status.textContent = 'Loading feedback…';
     try {
       const query = new URLSearchParams(new FormData(form));
@@ -138,20 +194,33 @@ export function renderDashboard(main, heading, request) {
       get('feedback-metrics').innerHTML = figures.map(([label, value]) => '<div class="panel metric"><p>' + label + '</p><strong>' + value + '</strong></div>').join('');
       const breakdown = get('feedback-breakdown');
       breakdown.hidden = !analytics.total;
-      breakdown.replaceChildren(block('Input method', format(analytics.inputs)), block('Languages', format(analytics.languages, languages)),
-        block('Feedback categories', format(analytics.categories)), block('Complaint categories', format(analytics.complaints)));
+      const breakdownText = document.createElement('section');
+      breakdownText.append(block('Input method', format(analytics.inputs)), block('Languages', format(analytics.languages, languages)),
+        block('Complaint categories', format(analytics.complaints)));
+      breakdown.replaceChildren(distribution('Sentiment distribution', analytics.sentiments, analytics.total),
+        distribution('Top feedback categories', analytics.categories, analytics.total), breakdownText);
       const results = get('feedback-results');
       results.replaceChildren();
       for (const record of records) {
         const entry = document.createElement('details');
         entry.className = 'feedback-entry';
         const title = document.createElement('summary');
-        title.textContent = (merchants[record.merchantId]?.name || record.merchantId) + ' · #' + record.id.slice(0, 8).toUpperCase() + ' · ' + record.sentiment;
+        const name = document.createElement('strong');
+        name.textContent = merchants[record.merchantId]?.name || record.merchantId;
+        const reference = document.createElement('span');
+        reference.textContent = '#' + record.id.slice(0, 8).toUpperCase() + ' · ' + date.format(new Date(record.createdAt));
+        const sentiment = document.createElement('span');
+        sentiment.className = 'record-sentiment';
+        sentiment.dataset.sentiment = record.sentiment;
+        sentiment.textContent = record.sentiment;
+        title.append(name, reference, sentiment);
         entry.append(title, block('Confirmed summary', record.summary), block('Original input', record.originalTranscript),
           block('Follow-up', record.detail || '—'), block('Categories', record.categories.join(', ')),
           block('Extracted customer issues', record.issues.join(' · ') || 'None detected'),
           block('Customer suggestions', record.suggestions.join(' · ') || 'None detected'),
           block('Suggested business actions', record.actions.join(' · ') || 'None suggested'),
+          block('Processing', (record.processingMode === 'local-rules' ? 'Local rules' : 'Unrecorded') +
+            (record.confirmation?.method ? ' · Confirmed by ' + record.confirmation.method : ' · Method unrecorded')),
           block('Submitted', date.format(new Date(record.createdAt)) + ' · ' + record.channel + ' · ' +
             (languages[record.language]?.label || 'Language unrecorded') + (record.sessionId ? ' · Reference ' + record.sessionId : '')));
         results.append(entry);
@@ -160,6 +229,7 @@ export function renderDashboard(main, heading, request) {
     } catch (error) {
       status.textContent = 'Could not load feedback. ' + error.message;
     } finally {
+      get('feedback-results').setAttribute('aria-busy', 'false');
       refresh.disabled = false;
     }
   }

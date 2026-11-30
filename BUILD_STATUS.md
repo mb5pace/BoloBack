@@ -29,3 +29,11 @@ The local rule processor extracts categories, sentiment, issue excerpts and sugg
 The final Docker build ran healthy on localhost:3000 without a .env file or keys. Seven automated suites passed. Both same-origin iframes submitted browser QA records, and those records plus the prior Phase 01 record survived container replacement. In the in-app browser, both the home page and widget timed out before audio capture and offered recovery. English (India), Hindi (India) and Hinglish locale assignments passed controller tests. Live recognition, synthesis audio and cross-origin behavior remain manually unverified.
 
 Run `docker compose up --build` and visit http://localhost:3000/. See README.md for the physical microphone steps and docs/reports/PHASE_02_REPORT.md for the diff and verification evidence.
+
+## Phase 03 — Product experience and voice diagnostics
+
+Partially completed. The landing page now includes the live feedback interface and a three-step workflow. The compact widget has a progressive review, consent and diagnostics. The dashboard has persisted distributions and record details. Integrations has editable merchant settings, a live iframe, copy and receipt events.
+
+Node.js 24 Compose built successfully, reported healthy on localhost:3000 and passed eight automated suites. Both Phase 03 typed iframe submissions remained present exactly once after restart. The browser checked the landing page, widget, dashboard and playground at 1440, 1024, 768 and 390 CSS pixels without document overflow. Ten JPEGs are saved in docs/screenshots.
+
+In-app audio-input probing and recognition startup each timed out. Retry and typing remained available. Physical transcription, spoken interaction and playback in desktop Chrome remain the primary acceptance gap. Cross-origin microphone behavior is unverified. Run `docker compose up --build` and open http://localhost:3000/.

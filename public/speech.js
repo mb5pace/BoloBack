@@ -1,3 +1,32 @@
+export async function checkMicrophone(mediaDevices, timeoutMs = 10000) {
+  if (!mediaDevices?.getUserMedia) return 'Microphone check is unavailable here. Open in desktop Chrome on localhost or HTTPS.';
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => mediaDevices.getUserMedia({ audio: true })).then(stream => {
+        const tracks = stream.getAudioTracks();
+        const available = tracks.some(track => track.readyState === 'live');
+        for (const track of stream.getTracks()) track.stop();
+        return available
+          ? 'The browser opened an audio input and released it. If recognition still times out, check the browser speech service or try regular desktop Chrome.'
+          : 'The browser did not provide a live audio input. Check the selected microphone in system settings.';
+      }),
+      new Promise(resolve => {
+        timer = setTimeout(() => resolve('No microphone permission or input response yet. Check the browser permission prompt and system settings.'), timeoutMs);
+      }),
+    ]);
+  } catch (error) {
+    const messages = {
+      NotAllowedError: 'Microphone access was blocked. Check site and system permissions, or open the widget directly.',
+      NotFoundError: 'No audio input was found. Connect or select a microphone in system settings.',
+      NotReadableError: 'The browser could not open the microphone. Check whether another app is using it.',
+    };
+    return messages[error.name] || 'The browser could not check the audio input. You can still type feedback.';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function bindMicrophone(mic, status, getLanguage, onTranscript) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const policy = document.permissionsPolicy ?? document.featurePolicy;
@@ -59,8 +88,11 @@ export function bindMicrophone(mic, status, getLanguage, onTranscript) {
 
     active = recognition;
     show('starting', 'Waiting for microphone permission or input…');
-    timer = setTimeout(() => finish(recognition, 'error',
-      'The microphone did not start. Check site and Windows microphone permissions, or try desktop Chrome.', true), 15000);
+    let serviceStarted = false;
+    recognition.onstart = () => { serviceStarted = true; };
+    timer = setTimeout(() => finish(recognition, 'error', serviceStarted
+      ? 'Recognition started, but audio capture did not. Check microphone access and input, then retry.'
+      : 'Speech recognition did not start. Use Check microphone or try regular desktop Chrome.', true), 15000);
     const finalResults = new Map();
     recognition.onaudiostart = () => {
       if (active !== recognition || phase !== 'starting') return;

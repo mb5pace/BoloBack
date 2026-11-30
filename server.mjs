@@ -30,6 +30,8 @@ const assets = new Map([
   ['/playground', ['index.html', 'text/html; charset=utf-8']],
   ['/dashboard', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/fonts/space-grotesk.ttf', ['fonts/space-grotesk.ttf', 'font/ttf']],
+  ['/fonts/inter.ttf', ['fonts/inter.ttf', 'font/ttf']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/checkout.js', ['checkout.js', 'text/javascript; charset=utf-8']],
 ]);

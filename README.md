@@ -57,3 +57,11 @@ docker compose exec -T app npm test
 ```
 
 The automated speech test verifies locale assignment and event handling using a test harness. It does not validate audio transcription. See [Phase 02 report](docs/reports/PHASE_02_REPORT.md) for browser and persistence checks.
+
+### Phase 03 microphone diagnosis
+
+On the homepage or open widget, expand **Microphone help** and choose **Check microphone**. This requests an audio input and immediately stops any returned tracks. It does not record or transcribe audio. An opened input confirms that the browser supplied a live track. If recognition still fails, investigate the recognition service, browser support, or locale. A timeout alone does not distinguish a pending permission prompt from unavailable input.
+
+Run that check in regular desktop Chrome before the spoken acceptance steps above. If it times out, check Chrome site permissions for localhost, the selected Windows input device, the desktop-app microphone permission, and the input meter in Windows Sound settings. Compare the top-level widget with the same-origin playground embed. Waveform motion indicates the listening state and is decorative rather than a measure of audio amplitude.
+
+Phase 03 desktop and mobile screenshots are in [docs/screenshots](docs/screenshots). See the [Phase 03 report](docs/reports/PHASE_03_REPORT.md) for the recorded validation and open voice checks.

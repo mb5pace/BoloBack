@@ -83,7 +83,7 @@ test('shop, dashboard, developer playground and widget are accessible', async ()
     const results = await Promise.all(['/', '/dashboard', '/playground', '/widget', '/checkout', '/orders', '/checkout-widget'].map(route => app.request(route)));
     for (const result of results) {
       assert.equal(result.status, 200);
-      assert.match(await result.text(), /Voice feedback/);
+      assert.match(await result.text(), /Voice feedback/i);
     }
     assert.match(results[0].headers.get('content-security-policy'), /frame-ancestors 'none'/);
     assert.doesNotMatch(results[3].headers.get('content-security-policy'), /frame-ancestors/);
@@ -254,4 +254,22 @@ test('speech controller requests the selected locale and delivers a final turn o
     globalThis.window = savedWindow;
     globalThis.document = savedDocument;
   }
+});
+
+test('audio input diagnostic releases real stream tracks supplied by the harness and handles refusal', async () => {
+  const { checkMicrophone } = await import('../public/speech.js');
+  let stopped = 0;
+  const track = { readyState: 'live', stop: () => stopped++ };
+  const media = { getUserMedia: async options => {
+    assert.deepEqual(options, { audio: true });
+    return { getAudioTracks: () => [track], getTracks: () => [track] };
+  } };
+  assert.match(await checkMicrophone(media), /opened an audio input and released it/);
+  assert.equal(stopped, 1);
+  assert.match(await checkMicrophone({ getUserMedia: () => Promise.reject({ name: 'NotAllowedError' }) }), /access was blocked/);
+  let release;
+  assert.match(await checkMicrophone({ getUserMedia: () => new Promise(resolve => { release = resolve; }) }, 5), /No microphone permission/);
+  release({ getAudioTracks: () => [track], getTracks: () => [track] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stopped, 2);
 });

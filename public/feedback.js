@@ -1,4 +1,4 @@
-import { bindMicrophone } from './speech.js';
+import { bindMicrophone, checkMicrophone } from './speech.js';
 import { analyzeFeedback, followUp, languages } from './feedback-core.js';
 export { followUp } from './feedback-core.js';
 
@@ -40,22 +40,23 @@ const commands = new Map([
 ]);
 export const feedbackCommand = value => commands.get(value.trim().toLowerCase().replace(/[.!?।]+$/u, '').trim());
 
-export function renderFeedback(main, { heading, icon, waveform, request, config, embedded }) {
+export function renderFeedback(main, { icon, waveform, request, config, embedded }) {
   if (embedded) {
     document.body.classList.add('embedded');
     document.querySelector('#topbar').hidden = true;
     document.querySelector('#footer').hidden = true;
   }
   main.style.setProperty('--orange', config.accent);
-  main.innerHTML = heading('CUSTOMER FEEDBACK', 'Tell us how<br><em>it went.</em>', 'Share an experience, review the wording, and send it when you’re ready.') + `
-    <div class="checkout-grid feedback-grid">
+  main.classList.add(embedded ? 'widget-page' : 'landing');
+  const widget = `
+    <div class="feedback-grid" id="try">
       <section class="voice panel" aria-labelledby="voice-title">
         <div class="panel-head">
           <div class="panel-title"><span class="tile">${icon('mic')}</span><div><h2 id="voice-title">Voice feedback</h2><p id="feedback-merchant"></p></div></div>
           <label class="language"><span class="sr-only">Recognition language</span><select id="feedback-language">${Object.entries(languages).map(([id, value]) => '<option value="' + id + '">' + value.label + '</option>').join('')}</select></label>
         </div>
         <p class="speech-note" id="language-note" hidden>Hinglish uses Hindi (India) recognition. Mixed-language accuracy depends on the browser.</p>
-        <div class="voice-stage">
+        <div class="voice-stage" id="feedback-stage">
           ${waveform}<button id="feedback-mic" class="mic-button" type="button" aria-label="Start microphone" aria-pressed="false" aria-describedby="voice-consent">${icon('mic')}</button>${waveform}
         </div>
         <p id="feedback-status" class="mic-status" role="status">Tap to speak</p>
@@ -71,8 +72,15 @@ export function renderFeedback(main, { heading, icon, waveform, request, config,
           <button class="secondary" id="read-reply" type="button" hidden>Read latest reply</button>
           <span id="reading-status" role="status"></span>
         </div>
+        <details class="mic-help">
+          <summary>Microphone help</summary>
+          <p>Check browser access to an audio input separately from speech recognition.</p>
+          <button class="secondary" id="diagnose-mic" type="button">Check microphone</button>
+          <p id="mic-diagnostic" role="status"></p>
+        </details>
+        <p class="feedback-receipt" id="feedback-receipt" role="status"></p>
       </section>
-      <aside class="cart panel" aria-labelledby="review-title">
+      <aside class="cart panel" id="feedback-review-panel" aria-labelledby="review-title" hidden>
         <div class="panel-title"><span class="tile">${icon('check')}</span><div><h2 id="review-title">Review feedback</h2><p>Check the text before sending</p></div></div>
         <div class="feedback-review">
           <div><strong>Original input</strong><p id="original-text">Waiting for your feedback</p></div>
@@ -82,9 +90,31 @@ export function renderFeedback(main, { heading, icon, waveform, request, config,
         </div>
         <button class="primary" id="confirm-feedback" type="button" disabled>Confirm and send</button>
         <button class="secondary" id="cancel-feedback" type="button" hidden>Cancel draft</button>
-        <p class="cart-note" id="feedback-receipt" role="status"></p>
       </aside>
     </div>`;
+  main.innerHTML = embedded ? widget : `
+    <div class="hero-layout">
+      <section class="hero-copy">
+        <p class="eyebrow"><span></span>The voice-first feedback gateway for India</p>
+        <h1>Good feedback starts with a <em>conversation.</em></h1>
+        <p class="hero-lead">Less typing. More understanding.</p>
+        <p class="hero-description">Let customers describe what happened in their own words. Give your team feedback it can review and act on.</p>
+        <div class="hero-actions"><a class="primary action-link" href="#try">Try voice feedback ${icon('arrow')}</a><a class="text-link" href="/dashboard">Business dashboard</a></div>
+      </section>
+      ${widget}
+    </div>
+    <section class="landing-section transformation" aria-labelledby="transformation-title">
+      <div><p class="eyebrow">From conversation to insight</p><h2 id="transformation-title">Keep the story.<br>Find the signal.</h2>
+      <p>Forms often force people to pick a category before they’ve told you what went wrong. BoloBack starts with their words and suggests themes for your team.</p></div>
+      <dl class="feedback-example"><div><dt>Example customer feedback</dt><dd>“The chai was good, but service was slow.”</dd></div><div><dt>Detected themes</dt><dd>Product quality · Service · Waiting time</dd></div><div><dt>Suggested action</dt><dd>Review service timing for the visit.</dd></div></dl>
+    </section>
+    <section class="landing-section workflow" aria-labelledby="workflow-title">
+      <p class="eyebrow">How it fits</p><h2 id="workflow-title">A conversation in three steps.</h2>
+      <ol><li><h3>Integrate</h3><p>Embed the same compact widget in a storefront or after a customer interaction.</p></li>
+      <li><h3>Listen</h3><p>Customers can speak in English, Hindi, or try Hinglish, with typing always available.</p></li>
+      <li><h3>Understand</h3><p>See confirmed summaries, original wording, and recurring themes in the business dashboard.</p></li></ol>
+    </section>
+    <section class="landing-section developer-band"><div><p class="eyebrow">For developers</p><h2>Put feedback where it happens.</h2><p>Configure a merchant, try the live widget, and copy the iframe for your own page.</p></div><a class="primary action-link" href="/playground">Open integrations ${icon('arrow')}</a></section>`;
 
   const get = id => document.getElementById(id);
   const input = get('feedback-input');
@@ -96,6 +126,7 @@ export function renderFeedback(main, { heading, icon, waveform, request, config,
   let channel = 'text';
   let requestId = crypto.randomUUID();
   let busy = false;
+  let checking = false;
   let latestReply = '';
   let utterance;
   let submitted;
@@ -162,6 +193,8 @@ export function renderFeedback(main, { heading, icon, waveform, request, config,
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopReading(); });
 
   function update() {
+    get('try').dataset.step = busy ? 'submitting' : step;
+    get('feedback-review-panel').hidden = !fields.summary;
     get('original-text').textContent = fields.originalTranscript || 'Waiting for your feedback';
     get('summary-text').textContent = fields.summary || 'Waiting for your feedback';
     get('detail-text').textContent = fields.detail || 'Optional';
@@ -178,7 +211,7 @@ export function renderFeedback(main, { heading, icon, waveform, request, config,
     const preview = get('preview-categories');
     preview.hidden = !fields.summary;
     preview.querySelector('p').textContent = fields.summary ? analyzeFeedback(fields.summary, fields.detail).categories.join(', ') : '';
-    speech.setBusy(busy);
+    speech.setBusy(busy || checking);
   }
 
   function review() {
@@ -278,6 +311,26 @@ export function renderFeedback(main, { heading, icon, waveform, request, config,
       if (question) say('BoloBack', question);
     }
     update();
+  });
+  get('diagnose-mic').addEventListener('click', async event => {
+    if (checking) return;
+    const control = event.currentTarget;
+    checking = control.disabled = true;
+    stopReading();
+    speech.cancel();
+    update();
+    get('mic-diagnostic').textContent = 'Checking audio input access…';
+    try {
+      get('mic-diagnostic').textContent = await checkMicrophone(navigator.mediaDevices);
+    } finally {
+      checking = control.disabled = false;
+      update();
+    }
+  });
+  const heroAction = main.querySelector('.hero-actions .primary');
+  heroAction?.addEventListener('click', () => {
+    const target = mic.disabled ? input : mic;
+    requestAnimationFrame(() => target.focus({ preventScroll: true }));
   });
   get('feedback-form').addEventListener('submit', event => {
     event.preventDefault();
