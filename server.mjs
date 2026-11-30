@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { analyzeFeedback, languages, merchants } from './public/feedback-core.js';
 
 const merchant = {
   id: 'orange-room',
@@ -21,6 +22,10 @@ const assets = new Map([
   ['/checkout', ['index.html', 'text/html; charset=utf-8']],
   ['/speech.js', ['speech.js', 'text/javascript; charset=utf-8']],
   ['/feedback.js', ['feedback.js', 'text/javascript; charset=utf-8']],
+  ['/feedback-core.js', ['feedback-core.js', 'text/javascript; charset=utf-8']],
+  ['/feedback-gateway.js', ['feedback-gateway.js', 'text/javascript; charset=utf-8']],
+  ['/orders', ['index.html', 'text/html; charset=utf-8']],
+  ['/checkout-widget', ['index.html', 'text/html; charset=utf-8']],
   ['/widget', ['index.html', 'text/html; charset=utf-8']],
   ['/playground', ['index.html', 'text/html; charset=utf-8']],
   ['/dashboard', ['index.html', 'text/html; charset=utf-8']],
@@ -44,9 +49,9 @@ async function readJSON(request) {
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 8192) {
+    if (size > 16384) {
       request.resume();
-      throw new HttpError(413, 'Request exceeds 8 KB.');
+      throw new HttpError(413, 'Request exceeds 16 KB.');
     }
     chunks.push(chunk);
   }
@@ -107,10 +112,31 @@ export function createApp(databasePath) {
     FROM orders
   `);
   const decode = row => ({ ...row, items: JSON.parse(row.items) });
-  const feedbackColumns = 'id, created_at AS createdAt, summary, detail, channel';
-  const feedbackInsert = db.prepare('INSERT INTO feedback VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = db.prepare('PRAGMA table_info(feedback)').all().map(column => column.name);
+    if (!columns.includes('merchant_id')) db.exec("ALTER TABLE feedback ADD COLUMN merchant_id TEXT NOT NULL DEFAULT 'orange-room'");
+    if (!columns.includes('metadata')) db.exec('ALTER TABLE feedback ADD COLUMN metadata TEXT');
+    db.exec('CREATE INDEX IF NOT EXISTS feedback_merchant_date ON feedback(merchant_id, created_at DESC)');
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    db.close();
+    throw error;
+  }
+  const feedbackColumns = 'id, created_at AS createdAt, summary, detail, channel, merchant_id AS merchantId, metadata';
+  const feedbackInsert = db.prepare(`
+    INSERT INTO feedback (id, request_id, created_at, summary, detail, channel, merchant_id, metadata)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING
+  `);
   const feedbackByRequest = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE request_id = ?');
-  const feedbackRecent = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback ORDER BY created_at DESC, rowid DESC LIMIT 50');
+  const feedbackRecent = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE merchant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 50');
+  const feedbackAll = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback ORDER BY created_at DESC, rowid DESC');
+  const feedbackRecord = ({ merchantId, metadata, ...row }, structured = false) => {
+    if (metadata) return { ...row, merchantId, ...JSON.parse(metadata) };
+    if (!structured) return row;
+    return { ...row, merchantId, originalTranscript: row.summary, processingMode: 'local-rules', ...analyzeFeedback(row.summary, row.detail) };
+  };
 
   const server = createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -121,29 +147,72 @@ export function createApp(databasePath) {
       response.end(JSON.stringify(body));
     };
     try {
-      const { pathname } = new URL(request.url, 'http://localhost');
+      const { pathname, searchParams } = new URL(request.url, 'http://localhost');
       if (request.method === 'GET' && pathname === '/api/health') {
         db.prepare('SELECT 1').get();
         return send(200, { status: 'ok' });
       }
       if (request.method === 'GET' && pathname === '/api/merchants/orange-room/catalog') return send(200, merchant);
-      if (pathname === '/api/merchants/orange-room/feedback') {
-        if (request.method === 'GET') return send(200, { records: feedbackRecent.all() });
+      if (request.method === 'GET' && pathname === '/api/feedback-dashboard') {
+        const merchantFilter = searchParams.get('merchant') || '';
+        const category = searchParams.get('category') || '';
+        const sentiment = searchParams.get('sentiment') || '';
+        const query = (searchParams.get('q') || '').trim().toLowerCase().slice(0, 200);
+        const analytics = { total: 0, sentiments: {}, inputs: {}, languages: {}, categories: {}, complaints: {} };
+        const records = [];
+        const increment = (group, key) => { group[key] = (group[key] || 0) + 1; };
+        for (const row of feedbackAll.iterate()) {
+          if (merchantFilter && row.merchantId !== merchantFilter) continue;
+          const record = feedbackRecord(row, true);
+          if ((category && !record.categories.includes(category)) || (sentiment && record.sentiment !== sentiment)) continue;
+          if (query && ![record.summary, record.detail, record.originalTranscript, record.sessionId, record.id]
+            .some(value => value?.toLowerCase().includes(query))) continue;
+          analytics.total++;
+          increment(analytics.sentiments, record.sentiment);
+          increment(analytics.inputs, record.channel);
+          increment(analytics.languages, record.language || 'Unrecorded');
+          for (const key of record.categories) increment(analytics.categories, key);
+          const complaintCategories = new Set(record.issues.flatMap(issue => analyzeFeedback(issue).categories));
+          for (const key of complaintCategories) increment(analytics.complaints, key);
+          if (records.length < 50) records.push(record);
+        }
+        return send(200, { records, analytics });
+      }
+      const feedbackRoute = /^\/api\/merchants\/([a-z0-9-]+)\/feedback$/.exec(pathname);
+      if (feedbackRoute && Object.hasOwn(merchants, feedbackRoute[1])) {
+        const merchantId = feedbackRoute[1];
+        if (request.method === 'GET') return send(200, { records: feedbackRecent.all(merchantId).map(row => feedbackRecord(row)) });
         if (request.method === 'POST') {
           const body = await readJSON(request);
           const summary = typeof body?.summary === 'string' ? body.summary.trim() : '';
           const detail = typeof body?.detail === 'string' ? body.detail.trim() : '';
-          if (!summary || summary.length > 1000 || !detail || detail.length > 1000 ||
+          const structured = body?.originalTranscript !== undefined;
+          const originalTranscript = typeof body?.originalTranscript === 'string' ? body.originalTranscript.trim() : '';
+          const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
+          if (!summary || summary.length > 1000 || typeof body?.detail !== 'string' || (!structured && !detail) || detail.length > 1000 ||
               !['voice', 'text'].includes(body?.channel) || body.confirmed !== true ||
+              (structured && (!originalTranscript || originalTranscript.length > 1000 ||
+                typeof body.language !== 'string' || !Object.hasOwn(languages, body.language) || sessionId.length > 120 ||
+                !['voice', 'text'].includes(body.confirmationMethod) ||
+                (body.sessionId !== undefined && typeof body.sessionId !== 'string'))) ||
               typeof body.requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(body.requestId)) {
-            throw new HttpError(400, 'Provide confirmed feedback and follow-up details of 1–1000 characters each.');
+            throw new HttpError(400, 'Provide explicitly confirmed feedback with valid text, language and request ID.');
           }
-          const result = feedbackInsert.run(randomUUID(), body.requestId, new Date().toISOString(), summary, detail, body.channel);
+          const metadata = structured ? JSON.stringify({
+            originalTranscript, language: body.language, sessionId, processingMode: 'local-rules',
+            confirmation: { method: body.confirmationMethod === 'voice' ? 'voice' : 'text', explicit: true },
+            ...analyzeFeedback(summary, detail),
+          }) : null;
+          const result = feedbackInsert.run(randomUUID(), body.requestId, new Date().toISOString(), summary, detail, body.channel, merchantId, metadata);
           const record = feedbackByRequest.get(body.requestId);
-          if (record.summary !== summary || record.detail !== detail || record.channel !== body.channel) {
+          const saved = record.metadata && JSON.parse(record.metadata);
+          if (record.summary !== summary || record.detail !== detail || record.channel !== body.channel ||
+              record.merchantId !== merchantId || Boolean(saved) !== structured ||
+              (structured && (saved.originalTranscript !== originalTranscript || saved.language !== body.language ||
+                saved.sessionId !== sessionId || saved.confirmation.method !== body.confirmationMethod))) {
             throw new HttpError(409, 'This request ID already belongs to different feedback.');
           }
-          return send(result.changes ? 201 : 200, record);
+          return send(result.changes ? 201 : 200, feedbackRecord(record, merchantId !== 'orange-room'));
         }
       }
       if (request.method === 'POST' && pathname === '/api/merchants/orange-room/orders') {
@@ -163,7 +232,7 @@ export function createApp(databasePath) {
       }
       if (request.method === 'GET' && assets.has(pathname)) {
         const [file, type] = assets.get(pathname);
-        const frameAncestors = pathname === '/widget' ? '' : "; frame-ancestors 'none'";
+        const frameAncestors = ['/widget', '/checkout-widget'].includes(pathname) ? '' : "; frame-ancestors 'none'";
         response.setHeader('Content-Security-Policy', "default-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'" + frameAncestors);
         response.writeHead(200, { 'Content-Type': type });
         return response.end(readFileSync(new URL('./public/' + file, import.meta.url)));

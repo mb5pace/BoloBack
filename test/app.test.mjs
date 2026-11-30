@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server.mjs';
 import { parseCommand, applyChanges } from '../public/checkout.js';
 
@@ -79,10 +80,10 @@ test('API validates, reprices, deduplicates and preserves an order after restart
 test('shop, dashboard, developer playground and widget are accessible', async () => {
   const app = await start(':memory:');
   try {
-    const results = await Promise.all(['/', '/dashboard', '/playground', '/widget'].map(route => app.request(route)));
+    const results = await Promise.all(['/', '/dashboard', '/playground', '/widget', '/checkout', '/orders', '/checkout-widget'].map(route => app.request(route)));
     for (const result of results) {
       assert.equal(result.status, 200);
-      assert.match(await result.text(), /Voice checkout/);
+      assert.match(await result.text(), /Voice feedback/);
     }
     assert.match(results[0].headers.get('content-security-policy'), /frame-ancestors 'none'/);
     assert.doesNotMatch(results[3].headers.get('content-security-policy'), /frame-ancestors/);
@@ -121,5 +122,136 @@ test('feedback requires confirmation and persists the corrected text after resta
   } finally {
     await app.close();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('Phase 01 rows migrate and Phase 02 merchant submissions are isolated and idempotent', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'boloback-migrate-'));
+  const database = join(directory, 'legacy.sqlite');
+  const legacy = new DatabaseSync(database);
+  legacy.exec(`
+    CREATE TABLE feedback (
+      id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, created_at TEXT NOT NULL,
+      summary TEXT NOT NULL, detail TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('voice', 'text'))
+    ) STRICT;
+    INSERT INTO feedback VALUES ('old-id', 'original-request-id', '2026-11-30T10:00:00.000Z', 'The chai was good.', '', 'text');
+  `);
+  legacy.close();
+  let app = await start(database);
+  const retail = '/api/merchants/jaipur-cart/feedback';
+  const payload = {
+    requestId: 'a-unique-test-request-id', originalTranscript: 'The product was good, but the delivery was late.',
+    summary: 'The product was good, but the delivery was late.', detail: '', language: 'hinglish',
+    sessionId: 'qa-order-reference', channel: 'text', confirmationMethod: 'text', confirmed: true,
+  };
+  const send = (endpoint, body) => app.request(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  try {
+    assert.equal((await send(retail, { ...payload, confirmed: false })).status, 400);
+    assert.equal((await send(retail, { ...payload, language: 'invalid' })).status, 400);
+    assert.equal((await send(retail, { ...payload, confirmationMethod: null })).status, 400);
+    const responses = await Promise.all([send(retail, payload), send(retail, payload)]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 201]);
+    const [record, duplicate] = await Promise.all(responses.map(response => response.json()));
+    assert.deepEqual(record, duplicate);
+    assert.equal(record.sentiment, 'mixed');
+    assert.ok(record.categories.includes('Delivery'));
+    assert.ok(record.categories.includes('Product quality'));
+    assert.deepEqual(record.confirmation, { method: 'text', explicit: true });
+    assert.equal((await send(path + '/feedback', payload)).status, 409);
+    await app.close();
+    app = await start(database);
+    const { records: orange } = await (await app.request(path + '/feedback')).json();
+    assert.deepEqual(orange.map(row => row.id), ['old-id']);
+    const { records, analytics } = await (await app.request('/api/feedback-dashboard?merchant=jaipur-cart&category=Delivery&sentiment=mixed&q=qa-order-reference')).json();
+    assert.deepEqual(records, [record]);
+    assert.equal(analytics.total, 1);
+    assert.equal(analytics.inputs.text, 1);
+    assert.equal(analytics.languages.hinglish, 1);
+    assert.equal(analytics.complaints.Delivery, 1);
+    const all = await (await app.request('/api/feedback-dashboard')).json();
+    assert.equal(all.analytics.total, 2);
+    assert.equal(all.analytics.languages.Unrecorded, 1);
+  } finally {
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('three language profiles, exact confirmation commands and conservative feedback rules', async () => {
+  const { languages, analyzeFeedback, followUp } = await import('../public/feedback-core.js');
+  const { feedbackCommand } = await import('../public/feedback.js');
+  const { widgetConfig } = await import('../public/feedback-gateway.js');
+  assert.deepEqual(['en-IN', 'hi-IN', 'hinglish'].map(id => languages[id].locale), ['en-IN', 'hi-IN', 'hi-IN']);
+  assert.match(followUp('I waited', 'en-IN'), /how long/);
+  assert.match(followUp('मुझे देर हुई', 'hi-IN'), /इंतज़ार/);
+  assert.match(followUp('Delivery late thi', 'hinglish'), /wait/);
+  assert.equal(followUp('I waited 12 minutes.'), null);
+  assert.equal(feedbackCommand('Yes, the product was good.'), undefined);
+  assert.equal(feedbackCommand('Confirm'), undefined);
+  assert.equal(feedbackCommand('Confirm feedback!'), 'confirm');
+  assert.equal(feedbackCommand('फीडबैक भेजें।'), 'confirm');
+  assert.equal(feedbackCommand('Cancel feedback'), 'cancel');
+  assert.equal(analyzeFeedback('It was not good.').sentiment, 'unknown');
+  const hindi = analyzeFeedback('पैकेजिंग खराब थी। चाय अच्छी थी।');
+  assert.equal(hindi.sentiment, 'mixed');
+  assert.ok(hindi.categories.includes('Packaging'));
+  assert.deepEqual(hindi.issues, ['पैकेजिंग खराब थी।']);
+  const config = widgetConfig(new URLSearchParams('merchant=jaipur-cart&name=Merchant&accent=%23ABCDEF&session=demo&parentOrigin=https%3A%2F%2Fexample.org'));
+  assert.equal(config.language, 'hinglish');
+  assert.equal(config.sessionId, 'demo');
+  assert.equal(config.name, 'Merchant');
+  assert.equal(config.accent, '#ABCDEF');
+  assert.equal(config.parentOrigin, 'https://example.org');
+});
+
+test('speech controller requests the selected locale and delivers a final turn once', async t => {
+  const { bindMicrophone } = await import('../public/speech.js');
+  const { languages } = await import('../public/feedback-core.js');
+  const instances = [];
+  class RecognitionHarness {
+    constructor() { instances.push(this); }
+    start() { this.onaudiostart(); }
+    stop() { this.onend(); }
+    abort() { this.onend(); }
+  }
+  const windowHarness = Object.assign(new EventTarget(), { isSecureContext: true, webkitSpeechRecognition: RecognitionHarness });
+  t.mock.method(globalThis, 'setTimeout', () => 1);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  const savedWindow = globalThis.window;
+  const savedDocument = globalThis.document;
+  globalThis.window = windowHarness;
+  globalThis.document = new EventTarget();
+  try {
+    const mic = Object.assign(new EventTarget(), { setAttribute() {} });
+    const status = { dataset: {}, textContent: '' };
+    let selected = 'en-IN';
+    const turns = [];
+    bindMicrophone(mic, status, () => languages[selected].locale, text => turns.push(text));
+    for (const key of ['en-IN', 'hi-IN', 'hinglish']) {
+      selected = key;
+      mic.dispatchEvent(new Event('click'));
+      const recognition = instances.at(-1);
+      assert.equal(recognition.lang, languages[key].locale);
+      const interim = Object.assign([{ transcript: 'Fixture' }], { isFinal: false });
+      recognition.onresult({ results: [interim] });
+      assert.match(status.textContent, /Fixture/);
+      const final = Object.assign([{ transcript: 'Fixture final' }], { isFinal: true });
+      recognition.onresult({ results: [final] });
+      recognition.onresult({ results: [final] });
+      recognition.onend();
+    }
+    assert.deepEqual(turns, Array(3).fill('Fixture final'));
+    mic.dispatchEvent(new Event('click'));
+    instances.at(-1).onerror({ error: 'not-allowed' });
+    assert.match(status.textContent, /permission was denied/);
+    assert.equal(mic.disabled, false);
+    mic.dispatchEvent(new Event('click'));
+    windowHarness.dispatchEvent(new Event('pagehide'));
+    assert.equal(status.dataset.state, 'idle');
+  } finally {
+    globalThis.window = savedWindow;
+    globalThis.document = savedDocument;
   }
 });

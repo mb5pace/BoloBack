@@ -1,11 +1,11 @@
 :root {
   color-scheme: light;
-  --paper: #f8f5ef;
-  --white: #fffefa;
-  --ink: #201b17;
-  --muted: #6c625a;
-  --border: #e8dfd3;
-  --orange: #ff7236;
+  --paper: #F8F7F2;
+  --white: #FFFFFF;
+  --ink: #171714;
+  --muted: #68665F;
+  --border: #E5E2DA;
+  --orange: #E85D26;
   --orange-ink: #9b370f;
   --peach: #fce8d8;
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -159,3 +159,22 @@ th:last-child, td:last-child { text-align: right; }
 @media (max-width: 680px) {
   .feedback-grid { grid-template-areas: "voice" "cart"; }
 }
+
+.feedback-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#cancel-feedback { margin-top: 10px; }
+.feedback-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.feedback-filters label, .integration > label { display: grid; gap: 4px; margin-top: 7px; }
+.feedback-filters input, .feedback-filters select, .integration input, .integration select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--white);
+  padding: 6px 8px;
+  color: var(--ink);
+}
+.feedback-metrics { margin-block: 16px; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
+.feedback-entry { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere; }
+.feedback-entry summary { cursor: pointer; font-weight: 650; }
+.feedback-entry p, #feedback-breakdown p { margin-top: 9px; }
+.feedback-entry p strong, #feedback-breakdown p strong { display: block; color: var(--ink); }
+#feedback-status[data-state="processing"] { color: var(--muted); }
+.embedded .voice-stage { margin-top: 15px; }

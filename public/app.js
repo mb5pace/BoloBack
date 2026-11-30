@@ -1,5 +1,6 @@
 import { bindMicrophone } from './speech.js';
-import { renderFeedback, renderFeedbackRecords } from './feedback.js';
+import { renderFeedback } from './feedback.js';
+import { renderDashboard, renderPlayground, widgetConfig } from './feedback-gateway.js';
 import { parseCommand, applyChanges } from './checkout.js';
 
 const main = document.querySelector('#main');
@@ -32,7 +33,7 @@ async function request(path, options) {
 }
 const heading = (label, title, description) => `
   <section class="page-intro"><p class="eyebrow"><span></span>${label}</p><h1>${title}</h1><p>${description}</p></section>`;
-const current = document.querySelector('[data-route="' + (route === '/widget' ? '/' : route) + '"]');
+const current = document.querySelector('[data-route="' + route + '"]');
 current?.setAttribute('aria-current', 'page');
 
 function renderCheckout(catalog, embedded) {
@@ -233,15 +234,15 @@ function renderCheckout(catalog, embedded) {
   updateCart();
 }
 
-async function renderDashboard() {
-  main.innerHTML = heading('MERCHANT DASHBOARD', 'The Orange <em>Room.</em>', 'Track confirmed demo orders and see how customers built their carts.') + `
+async function renderOrders() {
+  main.innerHTML = heading('CAFÉ CHECKOUT DEMO', 'The Orange <em>Room.</em>', 'Track confirmed demo orders and see how customers built their carts.') + `
     <p id="dashboard-status" role="status"></p>
     <section id="metrics" class="metrics" aria-label="Order metrics"></section>
     <section class="panel dashboard-orders" aria-labelledby="orders-title">
       <div class="section-head"><div><h2 id="orders-title">Recent orders</h2><p>Latest 50 confirmations</p></div><button class="secondary" id="refresh" type="button">Refresh</button></div>
       <div id="orders"></div>
     </section>`;
-  renderFeedbackRecords(main, request, api);
+
   const status = document.getElementById('dashboard-status');
   const refresh = document.getElementById('refresh');
   const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
@@ -275,50 +276,14 @@ async function renderDashboard() {
   await refreshOrders();
 }
 
-function renderPlayground() {
-  const widget = new URL('/widget', location.origin);
-  widget.searchParams.set('parentOrigin', location.origin);
-  main.innerHTML = heading('DEVELOPER PLAYGROUND', 'Embed <em>BoloBack.</em>', 'Try the checkout in an iframe and inspect the event your storefront receives after confirmation.') + `
-    <div class="playground-grid">
-      <section class="panel integration" aria-labelledby="embed-title">
-        <div class="panel-title"><span class="tile">${icon('code')}</span><div><h2 id="embed-title">Embed code</h2><p>Delegate microphone access to the widget.</p></div></div>
-        <pre><code id="snippet"></code></pre>
-        <button class="secondary" id="copy" type="button">Copy embed code</button>
-        <p id="copy-status" role="status"></p>
-      </section>
-      <section class="panel integration" aria-labelledby="events-title">
-        <h2 id="events-title">Live integration event</h2><p>Confirm an order in the preview.</p>
-        <pre id="event-output" aria-live="polite">Waiting for an order…</pre>
-      </section>
-    </div>
-    <section class="panel widget-preview" aria-labelledby="preview-title">
-      <div class="section-head"><h2 id="preview-title">Widget preview</h2></div>
-      <iframe title="BoloBack checkout preview" allow="microphone" id="preview"></iframe>
-    </section>`;
-  const snippet = '<iframe\n  title="BoloBack checkout"\n  src="' + widget.href + '"\n  allow="microphone"\n  width="100%"\n  height="860"\n></iframe>';
-  document.getElementById('snippet').textContent = snippet;
-  const frame = document.getElementById('preview');
-  window.addEventListener('message', event => {
-    if (event.origin !== widget.origin || event.source !== frame.contentWindow || event.data?.type !== 'boloback:order-confirmed') return;
-    document.getElementById('event-output').textContent = JSON.stringify(event.data, null, 2);
-  });
-  frame.src = widget.href;
-  document.getElementById('copy').addEventListener('click', async () => {
-    const status = document.getElementById('copy-status');
-    try {
-      await navigator.clipboard.writeText(snippet);
-      status.textContent = 'Embed code copied.';
-    } catch {
-      status.textContent = 'Clipboard unavailable. Select and copy the code above.';
-    }
-  });
-}
-
 try {
-  if (route === '/') renderFeedback(main, { heading, icon, waveform, request, api });
-  else if (route === '/dashboard') await renderDashboard();
-  else if (route === '/playground') renderPlayground();
-  else renderCheckout(await request(api + '/catalog'), route === '/widget');
+  if (route === '/' || route === '/widget') {
+    const config = widgetConfig(route === '/widget' ? new URLSearchParams(location.search) : undefined);
+    renderFeedback(main, { heading, icon, waveform, request, config, embedded: route === '/widget' });
+  } else if (route === '/dashboard') renderDashboard(main, heading, request);
+  else if (route === '/orders') await renderOrders();
+  else if (route === '/playground') renderPlayground(main, heading);
+  else renderCheckout(await request(api + '/catalog'), route === '/checkout-widget');
 } catch (error) {
   main.textContent = 'BoloBack couldn’t load. ' + error.message;
 }

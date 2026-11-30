@@ -1,86 +1,111 @@
 export function bindMicrophone(mic, status, getLanguage, onTranscript) {
-  let active = null;
-  const recognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!recognitionClass || !window.isSecureContext) {
-    mic.disabled = true;
-    status.textContent = 'Microphone recognition is unavailable here. You can type below.';
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const policy = document.permissionsPolicy ?? document.featurePolicy;
+  const unavailable = !window.isSecureContext ? 'Use localhost or HTTPS to enable the microphone.'
+    : !Recognition ? 'This browser has no speech recognition. Try desktop Chrome or type below.'
+    : policy?.allowsFeature('microphone') === false ? 'This page blocks microphone access. Open the widget directly or type below.' : '';
+  let active;
+  let phase = 'idle';
+  let timer;
+  let busy = false;
+
+  function show(state, message) {
+    phase = state;
+    status.dataset.state = state;
+    status.textContent = message;
+    const engaged = Boolean(active);
+    mic.setAttribute('aria-pressed', String(engaged));
+    mic.setAttribute('aria-label', engaged ? (state === 'starting' ? 'Cancel microphone startup' : 'Stop microphone') : 'Start microphone');
+    mic.disabled = busy || Boolean(unavailable) || state === 'processing';
+  }
+
+  function finish(recognition, state, message, abort = false) {
+    if (active !== recognition) return;
+    clearTimeout(timer);
+    active = undefined;
+    show(state, message);
+    if (abort) {
+      try { recognition.abort(); } catch {}
+    }
+  }
+
+  function cancel() {
+    if (active) finish(active, 'idle', 'Tap to speak', true);
+  }
+
+  function stop(recognition) {
+    if (phase === 'processing') return;
+    clearTimeout(timer);
+    show('processing', 'Processing speech…');
+    timer = setTimeout(() => finish(recognition, 'error', 'Speech processing timed out. Retry or type below.', true), 8000);
+    try { recognition.stop(); }
+    catch { finish(recognition, 'error', 'Could not finish recognition. Retry or type below.', true); }
   }
 
   mic.addEventListener('click', () => {
-    if (active) {
-      if (status.textContent === 'Waiting for microphone…') {
-        active.abort();
-        resetMicrophone('Tap to speak');
-      } else {
-        active.stop();
-      }
+    if (busy || unavailable) return;
+    if (active) return phase === 'starting' ? cancel() : stop(active);
+
+    let recognition;
+    try {
+      recognition = new Recognition();
+      recognition.lang = getLanguage();
+      recognition.interimResults = true;
+      recognition.continuous = false;
+    } catch {
+      show('error', 'Could not initialize speech recognition. Retry or type below.');
       return;
     }
-    const recognition = new recognitionClass();
+
     active = recognition;
-    recognition.lang = getLanguage();
-    recognition.interimResults = true;
-    let message = 'Tap to speak';
-    status.textContent = 'Waiting for microphone…';
-    mic.setAttribute('aria-pressed', 'true');
-    mic.setAttribute('aria-label', 'Stop microphone');
-    const startupTimer = setTimeout(() => {
-      if (active !== recognition) return;
-      resetMicrophone('The microphone didn’t start. Check browser permissions or type below.');
-      recognition.abort();
-    }, 15000);
-    recognition.onstart = () => {
-      clearTimeout(startupTimer);
-      if (active === recognition) status.textContent = 'Listening…';
+    show('starting', 'Waiting for microphone permission or input…');
+    timer = setTimeout(() => finish(recognition, 'error',
+      'The microphone did not start. Check site and Windows microphone permissions, or try desktop Chrome.', true), 15000);
+    const finalResults = new Map();
+    recognition.onaudiostart = () => {
+      if (active !== recognition || phase !== 'starting') return;
+      clearTimeout(timer);
+      show('listening', 'Listening…');
+      timer = setTimeout(() => stop(recognition), 30000);
     };
+    recognition.onspeechend = () => { if (active === recognition) stop(recognition); };
     recognition.onresult = event => {
       if (active !== recognition) return;
-      for (let index = event.resultIndex; index < event.results.length; index++) {
+      const interim = [];
+      for (let index = 0; index < event.results.length; index++) {
         const result = event.results[index];
-        const transcript = result[0].transcript.trim();
-        if (result.isFinal && transcript) {
-          message = 'Tap to speak';
-          onTranscript(transcript);
-        } else {
-          status.textContent = transcript || 'Listening…';
-        }
+        const text = result[0].transcript.trim();
+        if (result.isFinal) finalResults.set(index, text);
+        else if (text) interim.push(text);
       }
+      if (interim.length) status.textContent = 'Listening · ' + interim.join(' ');
     };
     recognition.onerror = event => {
-      if (active !== recognition) return;
       const errors = {
-        'not-allowed': 'Microphone permission was denied. Allow it or type below.',
-        'audio-capture': 'No microphone was available. Check your input or type below.',
-        'no-speech': 'No speech detected. Try again or type below.',
-        network: 'The browser speech service is unreachable. Try again or type below.',
-        'service-not-allowed': 'Your browser blocked its speech service. You can type below.',
-        aborted: 'Tap to speak',
+        'not-allowed': 'Microphone permission was denied. Allow it in site settings and retry, or type below.',
+        'audio-capture': 'No microphone input was available. Check the Windows input device or type below.',
+        'no-speech': 'No speech detected. Tap the microphone to try again.',
+        network: 'The browser speech service is unreachable. Check your connection or type below.',
+        'service-not-allowed': 'Your browser blocked its speech service. Try desktop Chrome or type below.',
+        'language-not-supported': 'Your browser could not use this recognition language. Select another or type below.',
       };
-      message = errors[event.error] || 'Voice recognition is unavailable. You can type below.';
-      status.textContent = message;
+      finish(recognition, 'error', errors[event.error] || 'Speech recognition ended unexpectedly. Retry or type below.', true);
     };
-    function finish() {
-      clearTimeout(startupTimer);
-      if (active === recognition) resetMicrophone(message);
-    }
-    recognition.onend = finish;
+    recognition.onend = () => {
+      if (active !== recognition) return;
+      const transcript = [...finalResults.values()].filter(Boolean).join(' ');
+      finish(recognition, transcript ? 'idle' : 'error', transcript ? 'Tap to speak' : 'No transcript received. Retry or type below.');
+      if (transcript) onTranscript(transcript);
+    };
     try { recognition.start(); }
-    catch {
-      message = 'Couldn’t start the microphone. Try typing below.';
-      finish();
-    }
+    catch { finish(recognition, 'error', 'Could not start the microphone. Retry or type below.', true); }
   });
-  function resetMicrophone(message) {
-    active = null;
-    status.textContent = message;
-    mic.setAttribute('aria-label', 'Start microphone');
-    mic.setAttribute('aria-pressed', 'false');
-  }
+
+  show(unavailable ? 'error' : 'idle', unavailable || 'Tap to speak');
+  window.addEventListener('pagehide', cancel);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
   return {
-    cancel() {
-      active?.abort();
-      if (active) resetMicrophone('Tap to speak');
-    },
-    setBusy(busy) { mic.disabled = busy || !recognitionClass || !window.isSecureContext; },
+    cancel,
+    setBusy(value) { busy = value; mic.disabled = busy || Boolean(unavailable) || phase === 'processing'; },
   };
 }
