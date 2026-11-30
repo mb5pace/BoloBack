@@ -40,7 +40,7 @@ const sentiments = ['positive', 'negative', 'mixed', 'neutral', 'unknown'];
 
 export function renderPlayground(main, heading) {
   main.classList.add('playground-page');
-  main.innerHTML = heading('INTEGRATIONS', 'Voice feedback, <em>where it belongs.</em>', 'Configure the widget, try it in a merchant page, and copy the iframe when you’re ready.') + `
+  main.innerHTML = heading('INTEGRATIONS', 'Voice feedback, <em>where it belongs.</em>', 'Choose a fictional merchant and touchpoint, then try or copy an integration.') + `
     <div class="playground-grid">
       <div class="integration-column">
       <form class="panel integration" id="embed-config">
@@ -58,7 +58,7 @@ export function renderPlayground(main, heading) {
         <p id="preview-status" role="status"></p>
       </form>
       <section class="panel integration code-panel">
-        <div class="section-head"><h2>Embed code</h2><button class="secondary" id="copy" type="button">Copy integration</button></div>
+        <div class="section-head"><h2>Integration example</h2><button class="secondary" id="copy" type="button">Copy integration</button></div>
         <label>Integration method <select id="method"><option>Iframe</option><option>Direct link</option><option>Feedback button</option><option>After checkout</option></select></label>
         <canvas id="qr" aria-label="QR code for the direct feedback link"></canvas>
         <pre><code id="snippet"></code></pre>

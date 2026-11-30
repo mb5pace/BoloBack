@@ -97,7 +97,7 @@ export function renderFeedback(main, { icon, waveform, request, config, embedded
       <section class="hero-copy">
         <p class="eyebrow"><span></span>The voice-first feedback gateway for India</p>
         <h1>Good feedback starts with a <em>conversation.</em></h1>
-        <p class="hero-lead">Voice-first feedback infrastructure for businesses.</p>
+        <p class="hero-lead">Transaction-aware, voice-first feedback infrastructure.</p>
         <p class="hero-description">Invite customers to speak after a purchase, delivery or support conversation. Turn their words into actionable business insights.</p>
         <div class="hero-actions"><a class="primary action-link" href="#try">Try voice feedback ${icon('arrow')}</a><a class="text-link" href="/dashboard">Business dashboard</a></div>
       </section>
@@ -114,7 +114,7 @@ export function renderFeedback(main, { icon, waveform, request, config, embedded
       <li><h3>Listen</h3><p>Customers can speak in English, Hindi, or try Hinglish, with typing always available.</p></li>
       <li><h3>Understand</h3><p>See confirmed summaries, original wording, and recurring themes in the business dashboard.</p></li></ol>
     </section>
-    <section class="landing-section developer-band"><div><p class="eyebrow">For developers</p><h2>Put feedback where it happens.</h2><p>Configure a merchant, try the live widget, and copy the iframe for your own page.</p></div><a class="primary action-link" href="/playground">Open integrations ${icon('arrow')}</a></section>`;
+    <section class="landing-section developer-band"><div><p class="eyebrow">For developers</p><h2>Put feedback where it happens.</h2><p>Embed the widget, share a link or QR code, or invite feedback after checkout.</p></div><a class="primary action-link" href="/playground">Open integrations ${icon('arrow')}</a></section>`;
 
   const get = id => document.getElementById(id);
   const input = get('feedback-input');

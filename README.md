@@ -10,11 +10,15 @@ The local demo supports English (India), Hindi (India), and a Hinglish profile t
 
 ## Quick start
 
-Install Docker with the Compose plugin. Ensure port 3000 is available, then run from the repository root:
+Install Docker with Docker Compose. The root configuration is `docker-compose.yml`. SQLite initializes automatically.
 
 ```powershell
+git clone https://github.com/mb5pace/BoloBack.git
+cd BoloBack
 docker compose up
 ```
+
+Optional hosted demonstration: [boloback.vercel.app](https://boloback.vercel.app). Local and hosted databases are independent.
 
 Open [BoloBack](http://localhost:3000/). The base image must be available to Docker, which may require network access on the first build. No API key, .env file, host Node.js, or host npm is required. Use `docker compose up --build` when rebuilding the image after a source change.
 
@@ -112,7 +116,7 @@ The hosted Feedback Inbox reads only a separate synthetic example table. Ordinar
 3. Start recognition and note whether it reaches **Listening**, shows text, or reports an error. If the direct widget works and the merchant iframe fails, check the iframe's microphone delegation and host permissions policy.
 4. In review, tap the mic for each spoken turn. Say “edit summary”, dictate the replacement in a new turn, then return to review and say “confirm feedback”. Record the receipt ID and check the dashboard for the confirmed text and voice metadata. Check playback by listening to a reply.
 
-For merchant-filtered cloud dashboards, the 500-record window applies to the selected merchant. Category, sentiment and text filters run within that window. The local dashboard uses the full SQLite history for analytics.
+Local analytics read local SQLite. Hosted inbox analytics read the separate synthetic example table.
 
 ## Transaction-aware integrations
 
