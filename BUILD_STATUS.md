@@ -45,3 +45,7 @@ Partially completed. The final no-cache Compose build is healthy on port 3000 wi
 The playground now clears stale copy confirmation when its embed changes. Docker excludes additional sensitive and generated files from its build context. The evaluator README, submission facts, and short demo walkthrough are ready locally. No public push or submission was performed. Existing app and QA volumes were retained.
 
 Mandatory pending check: desktop Chrome physical voice acceptance in English, Hindi and Hinglish, including spoken correction or confirmation, a stored voice receipt, and separate playback. The previous in-app timeout cannot identify the root cause. See docs/reports/PHASE_04_REPORT.md and use `docker compose up` at http://localhost:3000/.
+
+## Vercel deployment preparation
+
+Added a Node.js function and a Turso adapter for a separate public demo database. The local launcher uses SQLite. Vercel login, Turso credentials, live HTTPS checks and physical voice acceptance are pending. See docs/reports/VERCEL_DEPLOYMENT_REPORT.md.

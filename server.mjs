@@ -82,12 +82,10 @@ function validateOrder(body) {
   return { items, channel: body.channel, requestId: body.requestId };
 }
 
-export function createApp(databasePath) {
-  if (databasePath !== ':memory:') mkdirSync(dirname(databasePath), { recursive: true });
-  const db = new DatabaseSync(databasePath);
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
+export function createApp(databasePath, cloudDatabase) {
+  if (!cloudDatabase && databasePath !== ':memory:') mkdirSync(dirname(databasePath), { recursive: true });
+  const db = cloudDatabase || new DatabaseSync(databasePath);
+  const schema = `
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
       request_id TEXT UNIQUE NOT NULL,
@@ -102,9 +100,12 @@ export function createApp(databasePath) {
       created_at TEXT NOT NULL,
       summary TEXT NOT NULL,
       detail TEXT NOT NULL,
-      channel TEXT NOT NULL CHECK (channel IN ('voice', 'text'))
+      channel TEXT NOT NULL CHECK (channel IN ('voice', 'text')),
+      merchant_id TEXT NOT NULL DEFAULT 'orange-room',
+      metadata TEXT
     ) STRICT;
-  `);
+  `;
+  if (!cloudDatabase) db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + schema);
   const insert = db.prepare('INSERT INTO orders VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING');
   const byRequest = db.prepare('SELECT id, created_at AS createdAt, channel, total, items FROM orders WHERE request_id = ?');
   const recent = db.prepare('SELECT id, created_at AS createdAt, channel, total, items FROM orders ORDER BY created_at DESC, rowid DESC LIMIT 50');
@@ -114,18 +115,21 @@ export function createApp(databasePath) {
     FROM orders
   `);
   const decode = row => ({ ...row, items: JSON.parse(row.items) });
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const columns = db.prepare('PRAGMA table_info(feedback)').all().map(column => column.name);
-    if (!columns.includes('merchant_id')) db.exec("ALTER TABLE feedback ADD COLUMN merchant_id TEXT NOT NULL DEFAULT 'orange-room'");
-    if (!columns.includes('metadata')) db.exec('ALTER TABLE feedback ADD COLUMN metadata TEXT');
-    db.exec('CREATE INDEX IF NOT EXISTS feedback_merchant_date ON feedback(merchant_id, created_at DESC)');
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    db.close();
-    throw error;
+  if (!cloudDatabase) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const columns = db.prepare('PRAGMA table_info(feedback)').all().map(column => column.name);
+      if (!columns.includes('merchant_id')) db.exec("ALTER TABLE feedback ADD COLUMN merchant_id TEXT NOT NULL DEFAULT 'orange-room'");
+      if (!columns.includes('metadata')) db.exec('ALTER TABLE feedback ADD COLUMN metadata TEXT');
+      db.exec('CREATE INDEX IF NOT EXISTS feedback_merchant_date ON feedback(merchant_id, created_at DESC)');
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      db.close();
+      throw error;
+    }
   }
+  const initialize = cloudDatabase && (() => cloudDatabase.initialize(schema));
   const feedbackColumns = 'id, created_at AS createdAt, summary, detail, channel, merchant_id AS merchantId, metadata';
   const feedbackInsert = db.prepare(`
     INSERT INTO feedback (id, request_id, created_at, summary, detail, channel, merchant_id, metadata)
@@ -133,7 +137,7 @@ export function createApp(databasePath) {
   `);
   const feedbackByRequest = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE request_id = ?');
   const feedbackRecent = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE merchant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 50');
-  const feedbackAll = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback ORDER BY created_at DESC, rowid DESC');
+  const feedbackAll = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback ORDER BY created_at DESC, rowid DESC' + (cloudDatabase ? ' LIMIT 500' : ''));
   const feedbackRecord = ({ merchantId, metadata, ...row }, structured = false) => {
     if (metadata) return { ...row, merchantId, ...JSON.parse(metadata) };
     if (!structured) return row;
@@ -150,8 +154,19 @@ export function createApp(databasePath) {
     };
     try {
       const { pathname, searchParams } = new URL(request.url, 'http://localhost');
+      if (cloudDatabase && pathname.startsWith('/api/')) {
+        await initialize();
+        if (request.method === 'POST') {
+          if (request.headers.origin && request.headers.origin !== 'https://' + request.headers.host) {
+            throw new HttpError(403, 'Submit from the BoloBack widget or site.');
+          }
+          if (!await cloudDatabase.allowSubmission()) {
+            throw new HttpError(429, 'The shared demo has reached its submission limit. Try again in a minute.');
+          }
+        }
+      }
       if (request.method === 'GET' && pathname === '/api/health') {
-        db.prepare('SELECT 1').get();
+        await db.prepare('SELECT 1').get();
         return send(200, { status: 'ok' });
       }
       if (request.method === 'GET' && pathname === '/api/merchants/orange-room/catalog') return send(200, merchant);
@@ -163,7 +178,7 @@ export function createApp(databasePath) {
         const analytics = { total: 0, sentiments: {}, inputs: {}, languages: {}, categories: {}, complaints: {} };
         const records = [];
         const increment = (group, key) => { group[key] = (group[key] || 0) + 1; };
-        for (const row of feedbackAll.iterate()) {
+        for (const row of await feedbackAll.all()) {
           if (merchantFilter && row.merchantId !== merchantFilter) continue;
           const record = feedbackRecord(row, true);
           if ((category && !record.categories.includes(category)) || (sentiment && record.sentiment !== sentiment)) continue;
@@ -183,7 +198,7 @@ export function createApp(databasePath) {
       const feedbackRoute = /^\/api\/merchants\/([a-z0-9-]+)\/feedback$/.exec(pathname);
       if (feedbackRoute && Object.hasOwn(merchants, feedbackRoute[1])) {
         const merchantId = feedbackRoute[1];
-        if (request.method === 'GET') return send(200, { records: feedbackRecent.all(merchantId).map(row => feedbackRecord(row)) });
+        if (request.method === 'GET') return send(200, { records: (await feedbackRecent.all(merchantId)).map(row => feedbackRecord(row)) });
         if (request.method === 'POST') {
           const body = await readJSON(request);
           const summary = typeof body?.summary === 'string' ? body.summary.trim() : '';
@@ -205,8 +220,8 @@ export function createApp(databasePath) {
             confirmation: { method: body.confirmationMethod === 'voice' ? 'voice' : 'text', explicit: true },
             ...analyzeFeedback(summary, detail),
           }) : null;
-          const result = feedbackInsert.run(randomUUID(), body.requestId, new Date().toISOString(), summary, detail, body.channel, merchantId, metadata);
-          const record = feedbackByRequest.get(body.requestId);
+          const result = await feedbackInsert.run(randomUUID(), body.requestId, new Date().toISOString(), summary, detail, body.channel, merchantId, metadata);
+          const record = await feedbackByRequest.get(body.requestId);
           const saved = record.metadata && JSON.parse(record.metadata);
           if (record.summary !== summary || record.detail !== detail || record.channel !== body.channel ||
               record.merchantId !== merchantId || Boolean(saved) !== structured ||
@@ -221,8 +236,8 @@ export function createApp(databasePath) {
         const { items, channel, requestId } = validateOrder(await readJSON(request));
         const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
         const serialized = JSON.stringify(items);
-        const result = insert.run(randomUUID(), requestId, new Date().toISOString(), channel, total, serialized);
-        const order = byRequest.get(requestId);
+        const result = await insert.run(randomUUID(), requestId, new Date().toISOString(), channel, total, serialized);
+        const order = await byRequest.get(requestId);
         if (order.channel !== channel || order.items !== serialized) {
           throw new HttpError(409, 'This request ID already belongs to a different order.');
         }
@@ -230,23 +245,27 @@ export function createApp(databasePath) {
       }
       if (request.method === 'GET' && pathname === '/api/merchants/orange-room/dashboard') {
         response.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
-        return send(200, { currency: merchant.currency, ...stats.get(), orders: recent.all().map(decode) });
+        return send(200, { currency: merchant.currency, ...await stats.get(), orders: (await recent.all()).map(decode) });
       }
       if (request.method === 'GET' && assets.has(pathname)) {
         const [file, type] = assets.get(pathname);
         const frameAncestors = ['/widget', '/checkout-widget'].includes(pathname) ? '' : "; frame-ancestors 'none'";
         response.setHeader('Content-Security-Policy', "default-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'" + frameAncestors);
         response.writeHead(200, { 'Content-Type': type });
-        return response.end(readFileSync(new URL('./public/' + file, import.meta.url)));
+        const content = readFileSync(new URL('./public/' + file, import.meta.url));
+        if (cloudDatabase && file === 'index.html') {
+          return response.end(content.toString().replace('<body>', '<body><aside class="shell" aria-label="Public demo notice"><strong>Public demo.</strong> Use fictional details only. Text you confirm, including the original transcript, can appear in the public dashboard. Do not share sensitive or personal information.</aside>'));
+        }
+        return response.end(content);
       }
       return send(404, { error: 'Page or API route not found.' });
     } catch (error) {
-      if (!(error instanceof HttpError)) console.error(error);
+      if (!(error instanceof HttpError)) console.error(cloudDatabase ? 'Cloud request failed' : error);
       if (!response.headersSent) send(error.status || 500, { error: error.status ? error.message : 'The service could not complete the request.' });
       else response.end();
     }
   });
-  server.on('close', () => db.close());
+  if (!cloudDatabase) server.on('close', () => db.close());
   return server;
 }
 

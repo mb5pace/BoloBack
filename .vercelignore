@@ -1,0 +1,12 @@
+.git
+.vercel
+.env*
+data
+**/*.sqlite*
+**/*.db
+**/*.db-*
+**/*.log
+docs/screenshots
+**/*.pem
+**/*.key
+**/*.pfx

@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "functions": { "api/boloback.mjs": { "includeFiles": "public/**" } },
+  "rewrites": [
+    { "source": "/((?!api/boloback$).*)", "destination": "/api/boloback" }
+  ]
+}

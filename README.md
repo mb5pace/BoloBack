@@ -98,3 +98,9 @@ docker compose exec -T app npm test
 Check [health](http://localhost:3000/api/health). The tests exercise API validation, migration, idempotency, locale selection, and microphone-control behavior using harnesses. Audio acceptance requires a physical test. There are no npm package dependencies, so there is no dependency lockfile. Space Grotesk and Inter are served locally with their [Space Grotesk](public/fonts/space-grotesk-OFL.txt) and [Inter](public/fonts/inter-OFL.txt) licenses. Docker uses the official Node.js 24 Debian slim image.
 
 [Phase 04 QA report](docs/reports/PHASE_04_REPORT.md) · [Submission facts](docs/SUBMISSION_FACTS.md) · [Demo walkthrough](docs/DEMO_WALKTHROUGH.md)
+
+## Vercel deployment
+
+The Vercel function uses a separate hosted Turso database for the public demo. Use a fresh database. In the Vercel project settings, set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Preview and Production. Use the Other framework preset and Node.js 24. Link the project to this GitHub repository and verify `/api/health` returns `{"status":"ok"}` before sharing the deployment.
+
+Public demo feedback can appear in the dashboard. Use fictional details only. The hosted dashboard calculates analytics from the latest 500 feedback records. Docker continues to use local SQLite without environment credentials.
