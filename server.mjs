@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { analyzeFeedback, languages, merchants } from './public/feedback-core.js';
+import { analyzeFeedback, languages, merchants, transactionContext } from './public/feedback-core.js';
 
 const merchant = {
   id: 'orange-room',
@@ -20,6 +20,7 @@ const products = new Map(merchant.items.map(item => [item.id, item]));
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/checkout', ['index.html', 'text/html; charset=utf-8']],
+  ...[['qr.js','text/javascript'],['og-image.png','image/png'],['og-image.svg','image/svg+xml'],['apple-touch-icon.png','image/png'],['favicon.svg','image/svg+xml']].map(([file,type]) => ['/'+file,[file,type]]),
   ['/speech.js', ['speech.js', 'text/javascript; charset=utf-8']],
   ['/feedback.js', ['feedback.js', 'text/javascript; charset=utf-8']],
   ['/feedback-core.js', ['feedback-core.js', 'text/javascript; charset=utf-8']],
@@ -94,6 +95,10 @@ export function createApp(databasePath, cloudDatabase) {
       total INTEGER NOT NULL CHECK (total > 0),
       items TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS demo_feedback (
+      id TEXT PRIMARY KEY, created_at TEXT NOT NULL, summary TEXT NOT NULL, detail TEXT NOT NULL,
+      channel TEXT NOT NULL, merchant_id TEXT NOT NULL, metadata TEXT
+    );
     CREATE TABLE IF NOT EXISTS feedback (
       id TEXT PRIMARY KEY,
       request_id TEXT UNIQUE NOT NULL,
@@ -136,6 +141,7 @@ export function createApp(databasePath, cloudDatabase) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING
   `);
   const feedbackByRequest = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE request_id = ?');
+  const demoRows = db.prepare("SELECT id, created_at AS createdAt, summary, detail, channel, merchant_id AS merchantId, metadata FROM demo_feedback ORDER BY created_at DESC");
   const feedbackRecent = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback WHERE merchant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 50');
   const dashboardOrder = ' ORDER BY created_at DESC, rowid DESC' + (cloudDatabase ? ' LIMIT 500' : '');
   const feedbackAll = db.prepare('SELECT ' + feedbackColumns + ' FROM feedback' + dashboardOrder);
@@ -180,9 +186,15 @@ export function createApp(databasePath, cloudDatabase) {
         const analytics = { total: 0, sentiments: {}, inputs: {}, languages: {}, categories: {}, complaints: {} };
         const records = [];
         const increment = (group, key) => { group[key] = (group[key] || 0) + 1; };
-        const rows = merchantFilter ? await feedbackForMerchant.all(merchantFilter) : await feedbackAll.all();
+        const rows = cloudDatabase ? await demoRows.all() : merchantFilter ? await feedbackForMerchant.all(merchantFilter) : await feedbackAll.all();
+        if (!cloudDatabase) rows.push(...await demoRows.all());
         for (const row of rows) {
           const record = feedbackRecord(row, true);
+          if (merchantFilter && row.merchantId !== merchantFilter) continue;
+          if (searchParams.get('touchpoint') && (record.context?.touchpoint || 'general') !== searchParams.get('touchpoint')) continue;
+          if (searchParams.get('language') && record.language !== searchParams.get('language')) continue;
+          if (searchParams.get('date') && record.createdAt.slice(0,10) !== searchParams.get('date')) continue;
+          if (searchParams.get('attention') && !record.issues.length) continue;
           if ((category && !record.categories.includes(category)) || (sentiment && record.sentiment !== sentiment)) continue;
           if (query && ![record.summary, record.detail, record.originalTranscript, record.sessionId, record.id]
             .some(value => value?.toLowerCase().includes(query))) continue;
@@ -197,9 +209,24 @@ export function createApp(databasePath, cloudDatabase) {
         }
         return send(200, { records, analytics });
       }
+      if (pathname === '/api/demo-feedback' && request.method === 'POST') {
+        const body = await readJSON(request);
+        if (body?.confirmed !== true) throw new HttpError(400, 'Confirm the sample before adding it.');
+        const summary = 'The delivery was late.';
+        const metadata = JSON.stringify({ ...analyzeFeedback(summary), originalTranscript: summary, language: 'en-IN', processingMode: 'local-rules', context: {touchpoint:'post-delivery'}, resolutionStatus:'New', synthetic:true });
+        await db.prepare('INSERT INTO demo_feedback VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING').run('synthetic-delivery',new Date().toISOString(),summary,'','text','jaipur-cart',metadata);
+        return send(200, { id:'synthetic-delivery' });
+      }
+      if (pathname === '/api/demo-feedback/status' && request.method === 'POST') {
+        const body = await readJSON(request);
+        if (!['New','Seen','In progress','Resolved'].includes(body?.status)) throw new HttpError(400, 'Invalid status.');
+        const result = await db.prepare("UPDATE demo_feedback SET metadata=json_set(metadata,'$.resolutionStatus',?) WHERE id='synthetic-delivery'").run(body.status);
+        return send(result.changes ? 200 : 404, {status:body.status});
+      }
       const feedbackRoute = /^\/api\/merchants\/([a-z0-9-]+)\/feedback$/.exec(pathname);
       if (feedbackRoute && Object.hasOwn(merchants, feedbackRoute[1])) {
         const merchantId = feedbackRoute[1];
+        if (cloudDatabase && request.method === 'GET') throw new HttpError(403, 'Merchant access required.');
         if (request.method === 'GET') return send(200, { records: (await feedbackRecent.all(merchantId)).map(row => feedbackRecord(row)) });
         if (request.method === 'POST') {
           const body = await readJSON(request);
@@ -217,8 +244,10 @@ export function createApp(databasePath, cloudDatabase) {
               typeof body.requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(body.requestId)) {
             throw new HttpError(400, 'Provide explicitly confirmed feedback with valid text, language and request ID.');
           }
+          let context;
+          try { context = transactionContext(body.context); } catch { throw new HttpError(400, 'Invalid transaction context.'); }
           const metadata = structured ? JSON.stringify({
-            originalTranscript, language: body.language, sessionId, processingMode: 'local-rules',
+            context, resolutionStatus: 'New', originalTranscript, language: body.language, sessionId, processingMode: 'local-rules',
             confirmation: { method: body.confirmationMethod === 'voice' ? 'voice' : 'text', explicit: true },
             ...analyzeFeedback(summary, detail),
           }) : null;
@@ -228,7 +257,7 @@ export function createApp(databasePath, cloudDatabase) {
           if (record.summary !== summary || record.detail !== detail || record.channel !== body.channel ||
               record.merchantId !== merchantId || Boolean(saved) !== structured ||
               (structured && (saved.originalTranscript !== originalTranscript || saved.language !== body.language ||
-                saved.sessionId !== sessionId || saved.confirmation.method !== body.confirmationMethod))) {
+                JSON.stringify(saved.context || transactionContext()) !== JSON.stringify(context) || saved.sessionId !== sessionId || saved.confirmation.method !== body.confirmationMethod))) {
             throw new HttpError(409, 'This request ID already belongs to different feedback.');
           }
           return send(result.changes ? 201 : 200, feedbackRecord(record, merchantId !== 'orange-room'));
@@ -256,7 +285,7 @@ export function createApp(databasePath, cloudDatabase) {
         response.writeHead(200, { 'Content-Type': type });
         const content = readFileSync(new URL('./public/' + file, import.meta.url));
         if (cloudDatabase && file === 'index.html') {
-          return response.end(content.toString().replace('<body>', '<body><aside class="shell" aria-label="Public demo notice"><strong>Public demo.</strong> Use fictional details only. Text you confirm, including the original transcript, can appear in the public dashboard. Do not share sensitive or personal information.</aside>'));
+          return response.end(content.toString().replace('<body>', '<body><aside class="shell" aria-label="Public demo notice"><strong>Public demo.</strong> The public Feedback Inbox displays only the fixed synthetic example. Customer submissions stay private.</aside>'));
         }
         return response.end(content);
       }

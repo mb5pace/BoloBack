@@ -273,3 +273,28 @@ test('audio input diagnostic releases real stream tracks supplied by the harness
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(stopped, 2);
 });
+
+test('context links, metadata validation, filtered inbox and isolated synthetic lifecycle', async () => {
+  const { widgetConfig } = await import('../public/feedback-gateway.js');
+  const config = widgetConfig(new URLSearchParams('merchantId=jaipur-cart&sessionRef=test&touchpoint=post-delivery&orderRef=QA-42&productRefs=a,b'));
+  assert.match(config.invitation,/arrive/);
+  assert.deepEqual(config.context.productRefs,['a','b']);
+  assert.throws(() => widgetConfig(new URLSearchParams('metadata={"email":"private"}')));
+  const app = await start(':memory:');
+  const post = (url, body) => app.request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  try {
+    const body = { summary:'Late delivery',originalTranscript:'Late delivery',detail:'',language:'en-IN',channel:'text',confirmationMethod:'text',confirmed:true,requestId:'context-test-12345678',context:config.context };
+    const url = '/api/merchants/jaipur-cart/feedback';
+    assert.equal((await post(url,{...body,context:{orderRef:[]}})).status,400);
+    assert.equal((await post(url,body)).status,201);
+    assert.equal((await post(url,{...body,context:{touchpoint:'general'}})).status,409);
+    const inbox = async query => (await (await app.request('/api/feedback-dashboard?'+query)).json()).records;
+    assert.equal((await inbox('touchpoint=general')).length,0);
+    assert.equal((await inbox('touchpoint=post-delivery&language=en-IN&attention=on'))[0].context.orderRef,'QA-42');
+    await post('/api/demo-feedback',{confirmed:true});
+    assert.equal((await post('/api/demo-feedback/status',{status:'Resolved'})).status,200);
+    const rows = await inbox('');
+    assert.equal(rows.find(row=>row.synthetic).resolutionStatus,'Resolved');
+    assert.equal(rows.find(row=>!row.synthetic).resolutionStatus,'New');
+  } finally { await app.close(); }
+});

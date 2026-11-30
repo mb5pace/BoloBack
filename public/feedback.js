@@ -74,14 +74,14 @@ export function renderFeedback(main, { icon, waveform, request, config, embedded
         </div>
         <details class="mic-help">
           <summary>Microphone help</summary>
-          <p>Check browser access to an audio input separately from speech recognition.</p>
+          <p>Your browser provider may process speech. BoloBack stores confirmed text, including your original wording. It does not store audio.</p>
           <button class="secondary" id="diagnose-mic" type="button">Check microphone</button>
           <p id="mic-diagnostic" role="status"></p>
         </details>
         <p class="feedback-receipt" id="feedback-receipt" role="status"></p>
       </section>
       <aside class="cart panel" id="feedback-review-panel" aria-labelledby="review-title" hidden>
-        <div class="panel-title"><span class="tile">${icon('check')}</span><div><h2 id="review-title">Review feedback</h2><p>Check the text before sending</p></div></div>
+        <div class="panel-title"><span class="tile">${icon('check')}</span><div><h2 id="review-title">Review feedback</h2><p>Your original words, corrected summary and follow-up will be sent to the receiving business.</p></div></div>
         <div class="feedback-review">
           <div><strong>Original input</strong><p id="original-text">Waiting for your feedback</p></div>
           <div><strong>Customer summary</strong><p id="summary-text">Waiting for your feedback</p><button class="secondary" id="edit-summary" type="button" disabled>Edit summary</button></div>
@@ -97,8 +97,8 @@ export function renderFeedback(main, { icon, waveform, request, config, embedded
       <section class="hero-copy">
         <p class="eyebrow"><span></span>The voice-first feedback gateway for India</p>
         <h1>Good feedback starts with a <em>conversation.</em></h1>
-        <p class="hero-lead">Less typing. More understanding.</p>
-        <p class="hero-description">Let customers describe what happened in their own words. Give your team feedback it can review and act on.</p>
+        <p class="hero-lead">Voice-first feedback infrastructure for businesses.</p>
+        <p class="hero-description">Invite customers to speak after a purchase, delivery or support conversation. Turn their words into actionable business insights.</p>
         <div class="hero-actions"><a class="primary action-link" href="#try">Try voice feedback ${icon('arrow')}</a><a class="text-link" href="/dashboard">Business dashboard</a></div>
       </section>
       ${widget}
@@ -284,7 +284,7 @@ export function renderFeedback(main, { icon, waveform, request, config, embedded
     busy = true;
     update();
     try {
-      submitted ??= { ...fields, channel, language: lang.value, sessionId: config.sessionId,
+      submitted ??= { ...fields, channel, language: lang.value, context: config.context, sessionId: config.sessionId,
         requestId, confirmed: true, confirmationMethod: source };
       const record = await request('/api/merchants/' + config.merchantId + '/feedback', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(submitted),

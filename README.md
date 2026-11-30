@@ -103,7 +103,7 @@ Check [health](http://localhost:3000/api/health). The tests exercise API validat
 
 The Vercel function uses a separate hosted Turso database for the public demo. Use a fresh database. In the Vercel project settings, set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Preview and Production. Use the Other framework preset and Node.js 24. Link the project to this GitHub repository and verify `/api/health` returns `{"status":"ok"}` before sharing the deployment.
 
-Public demo feedback can appear in the dashboard. Use fictional details only. The hosted dashboard calculates analytics from the latest 500 feedback records. Docker continues to use local SQLite without environment credentials.
+The hosted Feedback Inbox reads only a separate synthetic example table. Ordinary customer submissions are private on the hosted deployment. Local Docker exposes the development inbox on loopback. Do not expose the local service to a public network.
 
 ### Diagnose physical voice in desktop Chrome
 
@@ -113,3 +113,11 @@ Public demo feedback can appear in the dashboard. Use fictional details only. Th
 4. In review, tap the mic for each spoken turn. Say “edit summary”, dictate the replacement in a new turn, then return to review and say “confirm feedback”. Record the receipt ID and check the dashboard for the confirmed text and voice metadata. Check playback by listening to a reply.
 
 For merchant-filtered cloud dashboards, the 500-record window applies to the selected merchant. Category, sentiment and text filters run within that window. The local dashboard uses the full SQLite history for analytics.
+
+## Transaction-aware integrations
+
+Run `docker compose up --build` and open http://localhost:3000/playground. Select a merchant and touchpoint to generate a direct link, QR code, iframe, feedback button or post-checkout callback. QR generation stays in the browser. A minimal example is `/widget?merchantId=jaipur-cart&touchpoint=post-delivery&orderRef=QA-42`.
+
+Supported context includes sessionRef (legacy session), touchpoint, orderRef, locationRef, comma-separated productRefs, language and URL-encoded JSON metadata. Metadata accepts department, campaign and channel tags. Use opaque identifiers only. Reference tags allow ASCII letters, digits, underscores and hyphens up to 64 characters. Limit products to eight. For iframe receipts, set parentOrigin to the exact embedding origin and delegate microphone access. On receipt of boloback:feedback-submitted check event.origin, event.source, merchantId and UUID id. The example in public/feedback-gateway.js performs these checks. Browser speech providers may process audio remotely. BoloBack stores confirmed text.
+
+On the hosted dashboard, choose **Confirm and save synthetic delivery example** to create a fixed sample. Change its status in the expanded record. Real merchant status editing requires authenticated merchant access and is deferred. Local filters use UTC dates.

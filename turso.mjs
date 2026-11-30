@@ -45,6 +45,13 @@ export function createTursoDatabase(databaseUrl, token) {
         for (const statement of schema.split(';').map(sql => sql.trim()).filter(Boolean)) {
           await execute(statement);
         }
+        for (const [column, definition] of [['merchant_id', "TEXT NOT NULL DEFAULT 'orange-room'"], ['metadata','TEXT']]) {
+          const hasColumn = async () => (await prepare('PRAGMA table_info(feedback)').all()).some(row => row.name === column);
+          if (!await hasColumn()) {
+            try { await execute('ALTER TABLE feedback ADD COLUMN '+column+' '+definition); }
+            catch (error) { if (!await hasColumn()) throw error; }
+          }
+        }
         await execute('CREATE INDEX IF NOT EXISTS feedback_merchant_date ON feedback(merchant_id, created_at DESC)');
         await execute('CREATE TABLE IF NOT EXISTS demo_quota (id INTEGER PRIMARY KEY, minute INTEGER NOT NULL, count INTEGER NOT NULL)');
       })().catch(error => {

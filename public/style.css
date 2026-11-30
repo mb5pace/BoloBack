@@ -339,3 +339,6 @@ h1 em { font: inherit; color: var(--orange-ink); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+#qr { display:block; width:min(100%, 18rem); height:auto; image-rendering:pixelated; margin:1rem 0; }
+#qr[hidden] { display:none; }
