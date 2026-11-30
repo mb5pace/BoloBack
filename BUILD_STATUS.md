@@ -57,3 +57,7 @@ Docker and the eight regression tests passed on the Vercel-ready baseline. Local
 ## Final codebase audit
 
 Docker startup and all eight automated tests passed. Public Vercel health and typed feedback persistence across requests passed for both merchants on the existing deployment. The audit fixes merchant filtering before the cloud analytics cap and error handling for non-JSON service responses. Physical desktop Chrome speech and persistence across a Vercel redeploy remain unverified. See docs/reports/FINAL_CODEBASE_AUDIT.md.
+
+## Phase 05 — Editable submission materials
+
+Completed for source delivery. The 15-slide offline HTML deck, evidence notes, 2:45 recording script and form checklist are under docs/submission. Chromium printed 15 landscape pages in memory after the layout fixes. No presentation export was saved. Final copy approval, physical voice rehearsal, PDF export, recording, upload and submission remain pending. See docs/reports/PHASE_05_REPORT.md.
