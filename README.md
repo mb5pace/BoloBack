@@ -104,3 +104,10 @@ Check [health](http://localhost:3000/api/health). The tests exercise API validat
 The Vercel function uses a separate hosted Turso database for the public demo. Use a fresh database. In the Vercel project settings, set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Preview and Production. Use the Other framework preset and Node.js 24. Link the project to this GitHub repository and verify `/api/health` returns `{"status":"ok"}` before sharing the deployment.
 
 Public demo feedback can appear in the dashboard. Use fictional details only. The hosted dashboard calculates analytics from the latest 500 feedback records. Docker continues to use local SQLite without environment credentials.
+
+### Diagnose physical voice in desktop Chrome
+
+1. In Windows Sound → Input, select the microphone and speak until the input meter moves. In Privacy & security → Microphone, allow microphone access and desktop apps.
+2. Open the merchant widget directly in Chrome. Allow localhost microphone access and run **Check microphone**. Record the exact result. An open audio input confirms capture access. Recognition requires a separate test.
+3. Start recognition and note whether it reaches **Listening**, shows text, or reports an error. If the direct widget works and the merchant iframe fails, check the iframe's microphone delegation and host permissions policy.
+4. In review, tap the mic for each spoken turn. Say “edit summary”, dictate the replacement in a new turn, then return to review and say “confirm feedback”. Record the receipt ID and check the dashboard for the confirmed text and voice metadata. Check playback by listening to a reply.

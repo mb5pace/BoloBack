@@ -21,3 +21,4 @@ Physical desktop microphone recognition, spoken correction and submission, synth
 ## Proposed, beyond the demo
 
 A merchant SaaS subscription could be based on locations or feedback volume, with paid dashboard and integration features. Pricing, customer demand and unit economics are unvalidated. Potential next steps after live-device acceptance include merchant authentication, retention controls, improved multilingual evaluation, and tracking whether teams act on recurring issues.
+Local Phase 04 revalidation on the Vercel-ready baseline passed all eight tests in Docker. The local application uses no paid API or Turso credential. Physical desktop Chrome recognition and audible playback remain manually unverified.

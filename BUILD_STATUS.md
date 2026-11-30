@@ -49,3 +49,7 @@ Mandatory pending check: desktop Chrome physical voice acceptance in English, Hi
 ## Vercel deployment preparation
 
 Added a Node.js function and a Turso adapter for a separate public demo database. The local launcher uses SQLite. Vercel login, Turso credentials, live HTTPS checks and physical voice acceptance are pending. See docs/reports/VERCEL_DEPLOYMENT_REPORT.md.
+
+## Phase 04 local verification follow-up
+
+Docker and the eight regression tests passed on the Vercel-ready baseline. Local development remains the active phase. Physical speech is still an acceptance gate. The audio probe opens and releases an input stream, while the recognition status reports whether the service started and whether audio capture began. A timeout alone does not assign a cause.

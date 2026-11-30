@@ -12,3 +12,7 @@ Target runtime is 2 minutes 40 seconds. Use a local database and fictional conte
 | 2:30–2:40 | Close with “Speak your experience. Be heard.” Keep the app URL and the fact that the dashboard is a local demo visible. |
 
 For a Hindi or Hinglish take, use the sample lines in the README and choose the corresponding profile before speaking. Avoid recording personal details, browser account information, or other tabs.
+
+### Hinglish rehearsal
+
+Select Hinglish and say “Product toh accha tha, but delivery late hui aur packaging bhi damaged thi.” Answer the on-screen follow-up in your own words. In review, try “edit summary”, speak the replacement, and then try “confirm feedback”. Show the actual receipt and dashboard record. Use typed input if voice is unavailable and show its text channel.

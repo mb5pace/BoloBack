@@ -110,7 +110,7 @@ export function bindMicrophone(mic, status, getLanguage, onTranscript) {
         if (result.isFinal) finalResults.set(index, text);
         else if (text) interim.push(text);
       }
-      if (interim.length) status.textContent = 'Listening · ' + interim.join(' ');
+      if (phase === 'listening' && interim.length) status.textContent = 'Listening · ' + interim.join(' ');
     };
     recognition.onerror = event => {
       const errors = {

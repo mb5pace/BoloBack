@@ -62,3 +62,20 @@ Run `docker compose up` and open http://localhost:3000/. Main routes are /, /wid
 The historical in-app timeout does not identify an embedded browser, Windows driver, permission, or speech-service fault. The cross-origin typed result verifies framing and message delivery. It does not establish an audio stream. The input probe releases late tracks in automated tests, and the browser controller cancels recognition and reply playback before starting the other. No evidence warranted replacing the speech stack.
 
 Use the README samples in regular desktop Chrome. Report exact input-probe or recognition diagnostics, browser version, language outcomes, playback audibility and any test receipt IDs. Verify that a real voice receipt shows the voice input channel. Treat cross-origin audio, authenticated deployment and broader browser testing as separate work. The next action is to close the physical voice gap before recording or making a voice-first acceptance claim. Phase 04 stops here.
+
+## Local revalidation after Vercel preparation
+
+Phase 04 remains partially completed. Baseline ed43aa4. Updated public/speech.js so late interim recognition results cannot replace the processing status. Updated README.md with capture and recognition diagnostics, docs/DEMO_WALKTHROUGH.md with a Hinglish rehearsal, and BUILD_STATUS.md and this report with the acceptance status. No files were created or deleted. No dependency, endpoint, or schema change was required.
+
+| Check | Result |
+| --- | --- |
+| Local startup and Docker Compose | PASS. docker compose up --build -d --wait reported healthy. Health returned status ok. |
+| Feedback submission, SQLite persistence, dashboard analytics, both merchant integrations | PASS in the existing automated suite. All eight tests passed after rebuild with docker compose exec -T app node --test. |
+| Direct routes | PASS. Landing, health, dashboard, playground, both merchant widget URLs, checkout, checkout widget, orders, both fonts, and dashboard API returned HTTP 200. |
+| Physical microphone, English, Hindi, Hinglish, spoken correction, spoken confirmation and synthesis | MANUALLY UNVERIFIED. A desktop Chrome hardware run was requested. |
+| Responsive layout | PASS in prior recorded viewport checks. Fresh visual acceptance was not performed in this follow-up. |
+| Security and privacy | PASS for the scoped change review. Only source and documentation are staged. Local credentials and databases remain excluded. |
+| GitHub readiness | Local changes reviewed with git diff --check. Synchronization uses a regular fast-forward push to main. |
+| Vercel compatibility | Adapter and configuration preserved. Hosted runtime verification is paused. |
+
+Restarting the container retained its existing named SQLite volume. No new customer or QA feedback was written to it during revalidation. Next acceptance step is the physical desktop Chrome run and a matching voice receipt in the dashboard.
