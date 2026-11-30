@@ -1,0 +1,18 @@
+# Research and evidence
+
+External sources accessed 30 November 2026. Product claims use the [final codebase audit](../reports/FINAL_CODEBASE_AUDIT.md). The table distinguishes observations from pilot hypotheses.
+
+| Topic | Evidence and implication |
+| --- | --- |
+| Feedback friction | SurveyMonkey reports a relationship between survey length and time per answer. This supports keeping the flow short. BoloBack has no measured abandonment or completion lift. [SurveyMonkey research](https://www.surveymonkey.com/curiosity/survey_completion_times/) |
+| Language diversity | The 2011 Census language paper, published in 2018, classified 121 languages. This is context for an inclusive interface. The prototype starts with English (India), Hindi (India) and a Hinglish profile that uses hi-IN. [Census C-16](https://censusindia.gov.in/nada/index.php/catalog/42458/download/46089/C-16_25062018.pdf) |
+| Voice and accessibility | Speech offers an alternative input channel for people who prefer speaking or face keyboard friction. Keep typing and editable text available. Browser and device support, noise, accents, mixed-language speech, permission and connectivity can affect recognition. No accessibility or accuracy study has been run. [MDN SpeechRecognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) |
+| Small-business needs | Udyam registrations provide sector context. Start with operators who have a digital customer touchpoint and staff who can act on a recurring service issue. Neither national registrations nor population counts establish reachable demand. [MSME Annual Report 2024–25](https://www.msme.gov.in/sites/default/files/MSME-ANNUAL-REPORT-2024-25-ENGLISH.pdf) |
+| Existing platforms | SurveyMonkey offers general survey workflows. VideoAsk documents open-ended audio, video and text responses. Qualtrics documents active digital feedback and experience measurement. [SurveyMonkey](https://www.surveymonkey.com/) · [VideoAsk answer types](https://www.videoask.com/help/responses/360054224932-answer-types) · [Qualtrics CustomerXM digital playbook, 2020](https://www.qualtrics.com/m/assets/hidden/wp-content/uploads/2020/03/The-Digital-Experience-Playbook-External-II.pdf) |
+| Differentiation | Evaluate the combination of an embeddable widget, Indian language profiles, contextual follow-up, customer review and merchant-scoped insights. Pilot against the merchant’s existing touchpoint. Competitive superiority and recognition accuracy remain untested. |
+| Costs | Local Docker has no mandatory paid application API. Budget separately for hosting, database usage, support and moderation. Vercel Hobby is limited to personal non-commercial use. Check provider limits and plans before a paid pilot. [Vercel Hobby, updated January 2026](https://vercel.com/docs/plans/hobby) · [Turso pricing](https://turso.tech/pricing) |
+| Business model | Test a location or volume based SaaS subscription and metered API access for higher volume integrations. Interview owners about willingness to pay and compare actual delivery and support costs. Revenue, pricing and unit economics remain hypotheses. |
+
+## Proposed 90-day pilot
+
+Recruit 10 businesses through direct merchant outreach, commerce developers and local agencies. Aim for approximately 10,000 eligible opportunities and 2,000 completed submissions. The implied 20% completion target assumes each opportunity is counted once. These are Round 1 targets. Collect a comparable baseline per touchpoint, measure the share with actionable detail and errors that trigger typed fallback, and ask each operator which issues they acted on. Re-estimate the reachable market from channels, onboarding capacity and merchant conversion after the pilot.
