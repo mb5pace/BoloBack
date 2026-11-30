@@ -3,3 +3,14 @@ node_modules
 data
 *.sqlite*
 .env
+.env.*
+*.db
+*.db-*
+*.pem
+*.key
+*.pfx
+*.log
+docs
+dist
+build
+coverage

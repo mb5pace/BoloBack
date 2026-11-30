@@ -37,3 +37,11 @@ Partially completed. The landing page now includes the live feedback interface a
 Node.js 24 Compose built successfully, reported healthy on localhost:3000 and passed eight automated suites. Both Phase 03 typed iframe submissions remained present exactly once after restart. The browser checked the landing page, widget, dashboard and playground at 1440, 1024, 768 and 390 CSS pixels without document overflow. Ten JPEGs are saved in docs/screenshots.
 
 In-app audio-input probing and recognition startup each timed out. Retry and typing remained available. Physical transcription, spoken interaction and playback in desktop Chrome remain the primary acceptance gap. Cross-origin microphone behavior is unverified. Run `docker compose up --build` and open http://localhost:3000/.
+
+## Phase 04 — Voice acceptance, QA, and submission readiness
+
+Partially completed. The final no-cache Compose build is healthy on port 3000 with Node.js 24.22.3, no .env file and no API keys. Eight automated tests passed. In a separate clean Compose project, typed feedback for both merchants matched its receipt, remained scoped, and survived restart. The Jaipur Cart test verified cross-origin iframe rendering and receipt delivery between localhost ports 3001 and 3002. Physical audio in that frame was not verified.
+
+The playground now clears stale copy confirmation when its embed changes. Docker excludes additional sensitive and generated files from its build context. The evaluator README, submission facts, and short demo walkthrough are ready locally. No public push or submission was performed. Existing app and QA volumes were retained.
+
+Mandatory pending check: desktop Chrome physical voice acceptance in English, Hindi and Hinglish, including spoken correction or confirmation, a stored voice receipt, and separate playback. The previous in-app timeout cannot identify the root cause. See docs/reports/PHASE_04_REPORT.md and use `docker compose up` at http://localhost:3000/.

@@ -86,6 +86,8 @@ export function renderPlayground(main, heading) {
     snippet = '<iframe\n  title="BoloBack feedback"\n  src="' + widget.href.replaceAll('&', '&amp;') +
       '"\n  allow="microphone"\n  width="100%"\n  height="900"\n></iframe>';
     get('snippet').textContent = snippet;
+    get('copy').textContent = 'Copy embed code';
+    get('copy-status').textContent = '';
     get('preview-name').textContent = widget.searchParams.get('name');
     get('preview-name').closest('.merchant-preview-band').style.setProperty('--preview-accent', widget.searchParams.get('accent'));
     get('direct-widget').href = widget.href;
@@ -108,12 +110,14 @@ export function renderPlayground(main, heading) {
     get('event-output').textContent = JSON.stringify(event.data, null, 2);
   });
   get('copy').addEventListener('click', async () => {
+    const copiedSnippet = snippet;
     try {
-      await navigator.clipboard.writeText(snippet);
+      await navigator.clipboard.writeText(copiedSnippet);
+      if (copiedSnippet !== snippet) return;
       get('copy').textContent = 'Copied';
       get('copy-status').textContent = 'Embed code copied.';
     } catch {
-      get('copy-status').textContent = 'Clipboard unavailable. Select and copy the code above.';
+      if (copiedSnippet === snippet) get('copy-status').textContent = 'Clipboard unavailable. Select and copy the code above.';
     }
   });
   defaults();
